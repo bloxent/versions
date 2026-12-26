@@ -8,7 +8,7 @@ return [
     ],
     'oldest' => [
         'label' => 'Version de Minecraft la plus ancienne',
-        'help' => 'Par exemple 1.20.1. Les plus anciennes ne sont pas proposées. Vide : toutes.',
+        'help' => 'Par exemple 1.20.1. Les plus anciennes ne sont pas proposées. Vide : toutes. Ne vaut pas pour les proxys et Bedrock.',
     ],
     'snapshots' => [
         'label' => 'Snapshots',

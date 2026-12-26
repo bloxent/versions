@@ -80,6 +80,18 @@ foreach (glob(($argv[1] ?? '/nowhere').'/*.jar') as $jar) {
     echo '  ', basename($jar), ' ', json_encode($found), "\n";
 }
 $is('no jar', null, Jar::read(__FILE__)['software']);
+// What a killed worker left on the panel goes with the next file: only ours, and only when nobody can be at work with it any more.
+$dir = sys_get_temp_dir();
+[$left, $busy] = [tempnam($dir, 'versions'), tempnam($dir, 'versions')]; // named as this PHP names them
+foreach ([$left => 4000, $busy => 600, "$dir/versions-other.txt" => 4000] as $file => $age) { touch($file, time() - $age); }
+symlink("$dir/versions-other.txt", "$dir/versionsLNK123");
+$mine = Versions\Scratch::make();
+$is('left files', [false, true, true, true], [file_exists($left), file_exists($busy), file_exists("$dir/versions-other.txt"), is_link("$dir/versionsLNK123")]);
+Versions\Scratch::drop("$dir/versions-other.txt");
+Versions\Scratch::drop($mine);
+$is('dropped by name', [true, false], [file_exists("$dir/versions-other.txt"), file_exists($mine)]);
+array_map(unlink(...), [$busy, "$dir/versionsLNK123", "$dir/versions-other.txt"]);
+
 // An older version also meets the config files the newer one wrote (Paper 26.3 after 26.4.1 logs an ERROR for each): the warning says so, in every language.
 foreach (['ar', 'de', 'en', 'es', 'fr', 'ru', 'zh', 'zh-Hans'] as $lang) {
     $words = require dirname(__DIR__)."/resources/lang/$lang/ui.php";

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Versions;
 
+use Illuminate\Support\Facades\Cache;
 use RuntimeException;
+use Throwable;
 
 /**
  * Where the software comes from: always the people who make it, never a copy of ours.
@@ -15,7 +17,7 @@ use RuntimeException;
 final class Sources
 {
     /** The only places a jar may come from, also after being sent on. */
-    private const array HOSTS = ['fill-data.papermc.io', 'api.purpurmc.org', 'meta.fabricmc.net', 'piston-data.mojang.com', 'launcher.mojang.com', 'api.mohistmc.com', 'mohistmc.com'];
+    private const array HOSTS = ['fill-data.papermc.io', 'api.purpurmc.org', 'meta.fabricmc.net', 'piston-data.mojang.com', 'launcher.mojang.com', 'api.mohistmc.com', 'mohistmc.com', 'www.minecraft.net'];
 
     private const string FILL = 'https://fill.papermc.io/v3/projects/';
 
@@ -32,6 +34,11 @@ final class Sources
     private const string NEOFORGE = 'https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml';
 
     private const string FORGE = 'https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml';
+
+    /** What Mojang's own download page asks. It names the newest release and the newest preview; every older one stays at its address. */
+    private const string BEDROCK = 'https://net-secondary.web.minecraft-services.net/api/v1.0/download/links';
+
+    private const array BEDROCK_FILES = ['stable' => 'https://www.minecraft.net/bedrockdedicatedserver/bin-linux/', 'beta' => 'https://www.minecraft.net/bedrockdedicatedserver/bin-linux-preview/'];
 
     private const int BUILDS = 60;
 
@@ -54,7 +61,20 @@ final class Sources
             'forge' => self::plain(array_keys($this->forge())),
             'neoforge' => self::plain(array_keys($this->neoforge())),
             'mohist' => $this->mohistVersions(),
+            'bedrock' => self::bedrockVersions(Outside::json(self::BEDROCK)),
         });
+    }
+
+    /** Whether a version is a finished one. Null: there is no such version. */
+    public function finished(string $software, string $version): ?bool
+    {
+        $known = array_column($this->versions($software), 'stable', 'id')[$version] ?? null;
+        if ($known !== null || $software !== 'bedrock') {
+            return $known;
+        }
+        $file = $this->bedrock($version);
+
+        return $file === null ? null : $file['channel'] === 'stable';
     }
 
     /** The version to offer first: the newest finished one that has a build its makers call ready. */
@@ -103,6 +123,7 @@ final class Sources
             'neoforge' => $this->neoforge()[$version],
             'mohist' => array_map(fn (array $b): array => array_diff_key($b, ['file' => 0]), $this->mohist($version)),
             // One jar for each version, and an installer that picks for itself.
+            'bedrock' => [['id' => $version, 'at' => $this->bedrock($version)['at'], 'channel' => $this->bedrock($version)['channel'], 'changes' => []]],
             'vanilla', 'quilt' => [['id' => $version, 'at' => null, 'channel' => 'stable', 'changes' => []]],
         };
     }
@@ -171,6 +192,7 @@ final class Sources
             'paper', 'folia', 'velocity', 'waterfall' => array_column($this->fill($software, $version), 'file', 'id')[$id],
             'mohist' => array_column($this->mohist($version), 'file', 'id')[$id],
             'purpur' => $this->purpurBuild($version, $id)['file'],
+            'bedrock' => array_intersect_key($this->bedrock($version), array_flip(['url', 'size', 'algo', 'hash'])),
             'vanilla' => $this->mojang($version)['file'],
             'fabric' => [
                 'url' => self::FABRIC.'loader/'.rawurlencode($version).'/'.rawurlencode($id).'/'.rawurlencode($this->fabricInstaller()).'/server/jar',
@@ -180,7 +202,7 @@ final class Sources
         };
         self::allowed($file['url']);
 
-        return $file + ['name' => "$software-$version-$id.jar", 'push' => $software === 'fabric'];
+        return $file + ['name' => $software === 'bedrock' ? Release::ARCHIVE : "$software-$version-$id.jar", 'push' => in_array($software, ['fabric', 'bedrock'], true)];
     }
 
     /** The oldest Java this version starts on. */
@@ -201,6 +223,9 @@ final class Sources
     /** Below zero when a is the older Minecraft. Mojang's list knows the place of every snapshot. */
     public function compare(string $a, string $b): ?int
     {
+        if (Bedrock::number($a) || Bedrock::number($b)) {
+            return Minecraft::compare($a, $b);
+        }
         try {
             $places = array_flip(array_column($this->versions('vanilla'), 'id'));
         } catch (SourceDown) {
@@ -263,7 +288,76 @@ final class Sources
 
     private function known(string $software, string $version): void
     {
-        throw_unless(in_array($version, array_column($this->versions($software), 'id'), true), Refused::class, 'gone');
+        throw_if($this->finished($software, $version) === null, Refused::class, 'gone');
+    }
+
+    /** @param array<mixed> $answer @return list<array{id: string, stable: bool, java: null}> */
+    public static function bedrockVersions(array $answer): array
+    {
+        $found = [];
+        foreach (['serverBedrockLinux' => true, 'serverBedrockPreviewLinux' => false] as $type => $stable) {
+            foreach ((array) ($answer['result']['links'] ?? []) as $link) {
+                if (is_array($link) && ($link['downloadType'] ?? null) === $type && is_string($link['downloadUrl'] ?? null)
+                    && preg_match('~/bedrock-server-([\d.]+)\.zip$~D', $link['downloadUrl'], $name) === 1 && Bedrock::number($name[1])) {
+                    $found[$name[1]] ??= ['id' => $name[1], 'stable' => $stable, 'java' => null];
+                }
+            }
+        }
+        throw_if($found === [], RuntimeException::class, 'Mojang names no Bedrock server.');
+
+        return array_values($found);
+    }
+
+    /**
+     * The file of one release. Mojang's storage tells its size and its sum. Null: there is none of that number.
+     *
+     * @return array{url: string, size: int, algo: string, hash: string, at: string|null, channel: 'stable'|'beta'}|null
+     */
+    private function bedrock(string $version): ?array
+    {
+        if (! Bedrock::number($version)) {
+            return null;
+        }
+        $key = "versions:bedrock:file:$version";
+        $kept = Cache::get($key);
+        if (is_array($kept)) {
+            return $kept['file'];
+        }
+        $file = null;
+        try {
+            foreach (self::BEDROCK_FILES as $channel => $folder) {
+                $url = "{$folder}bedrock-server-$version.zip";
+                $answer = Outside::to($url)->head($url);
+                if ($answer->status() === 200) {
+                    $file = self::bedrockFile($url, $channel, $answer->header('Content-Length'), $answer->header('Content-MD5'), $answer->header('Last-Modified'));
+                    break;
+                }
+                throw_if($answer->status() !== 404, RuntimeException::class, "Mojang answered with {$answer->status()}.");
+            }
+        } catch (Throwable $problem) {
+            logger()->warning("Versions: Bedrock $version could not be asked for: ".$problem->getMessage());
+            throw new SourceDown("bedrock.$version");
+        }
+        // What is there stays there. What is missing may come any day.
+        Cache::put($key, ['file' => $file], $file === null ? 600 : 7 * 86400);
+
+        return $file;
+    }
+
+    /** What came was not what had been said: the next one asks anew what this file has to be. */
+    public function forget(string $version): void
+    {
+        Cache::forget("versions:bedrock:file:$version");
+    }
+
+    /** @return array{url: string, size: int, algo: string, hash: string, at: string|null, channel: string} */
+    public static function bedrockFile(string $url, string $channel, string $size, string $sum, string $date): array
+    {
+        $hash = bin2hex((string) base64_decode($sum, true));
+        throw_unless(ctype_digit($size) && (int) $size > 1_000_000 && strlen($hash) === 32, RuntimeException::class, 'Mojang does not say what this file has to be.');
+        $time = strtotime($date);
+
+        return ['url' => $url, 'size' => (int) $size, 'algo' => 'md5', 'hash' => $hash, 'at' => $time === false ? null : date(DATE_ATOM, $time), 'channel' => $channel];
     }
 
     /**

@@ -85,7 +85,8 @@ final class Versions
     }
 
     /**
-     * How far a change is. status: running, done, failed (everything is as before) or cancelled. note says why, reason says it in a sentence.
+     * How far a change is. status: running, done, failed (everything is as before, except with the note "stuck") or cancelled. note says why, reason
+     * says it in a sentence.
      *
      * @return array{id: int, kind: string, status: string, step: string, percent: int, note: string|null, reason: string|null, from: array<string, mixed>, to: array<string, mixed>}|null
      */
@@ -96,10 +97,13 @@ final class Versions
             return null;
         }
         $key = "ext-versions::ui.failed.$found->note";
-        $values = ['folder' => $found->folder(), 'name' => trim(($found->to['name'] ?? '').' '.($found->to['version'] ?? ''))];
+        $shown = $found->shown();
+        $values = ['folder' => $found->folder(), 'world' => $shown['whole'] ?? '', 'name' => trim(($found->to['name'] ?? '').' '.($found->to['version'] ?? ''))];
 
-        return array_intersect_key($found->shown(), array_flip(['id', 'kind', 'status', 'step', 'percent', 'note', 'from', 'to']))
-            + ['reason' => $found->note !== null && trans()->has($key) ? (string) __($key, $values, request()->user()?->language) : null];
+        $said = $found->note !== null && trans()->has($key) ? (string) __($key, $values, request()->user()?->language) : null;
+
+        return array_intersect_key($shown, array_flip(['id', 'kind', 'status', 'step', 'percent', 'note', 'from', 'to']))
+            + ['reason' => $said !== null && $shown['whole'] !== null ? $said.' '.self::words('failed.whole', $values) : $said];
     }
 
     /** Asks a change to stop. False: it is too late, or it is over. */

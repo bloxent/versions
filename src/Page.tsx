@@ -139,7 +139,7 @@ function Outcome({ change, id }: { change: Change; id: string }) {
     const { t } = useWords();
     const [seen, setSeen] = useState(() => sessionStorage.getItem('versions-seen') === String(change.id));
     const fresh = change.finished !== null && Date.now() - new Date(change.finished).getTime() < (change.status === 'done' && !change.note ? 600_000 : 86_400_000);
-    if (seen || !fresh || change.status === 'cancelled') return null;
+    if (seen || !fresh || (change.status === 'cancelled' && !change.played)) return null;
     const good = change.status === 'done';
     const tone = !good || change.note === 'crashed' ? 'failed' : change.note ? 'now' : 'done';
     const name = named(t, change.to);
@@ -149,9 +149,11 @@ function Outcome({ change, id }: { change: Change; id: string }) {
                 <div className='versions:min-w-0 versions:flex-1 versions:basis-64'>
                     <p className='versions:flex versions:items-baseline versions:gap-3 versions:font-medium'>
                         <span aria-hidden className={cn('versions-dot versions:size-2 versions:shrink-0 versions:rounded-full', `versions-dot-${tone}`)} />
-                        {good ? first(t(`done.${change.note ?? 'good'}`, { name })) : about(t, change.note === 'stuck' ? 'failed.title_stuck' : 'failed.title', change.to)}
+                        {good ? first(t(`done.${change.note ?? 'good'}`, { name })) : change.status === 'cancelled' ? t('history.cancelled') : about(t, change.note === 'stuck' ? 'failed.title_stuck' : 'failed.title', change.to)}
                     </p>
-                    {!good && <p className='versions:mt-1 versions:ps-5'>{t(`failed.${change.note ?? 'other'}`, { folder: `.versions/${change.id}/old` })}</p>}
+                    {change.status === 'failed' && <p className='versions:mt-1 versions:ps-5'>{t(`failed.${change.note ?? 'other'}`, { folder: `.versions/${change.id}/old` })}</p>}
+                    {change.whole && <p className='versions:mt-1 versions:ps-5'>{t('failed.whole', { world: change.whole })}</p>}
+                    {change.played && <p className='versions:mt-1 versions:ps-5'>{t('failed.played', { world: change.played })}</p>}
                     {good && change.kind === 'back' && change.note === null && change.backup === false && !change.world && <p className='versions:mt-1 versions:ps-5'>{t('done.worlds')}</p>}
                     {good && change.world && <p className='versions:mt-1 versions:ps-5'>{t(`done.world_${change.world.action}`, { folder: change.world.folder })}</p>}
                 </div>

@@ -8,6 +8,7 @@ use Pterodactyl\Facades\Daemon;
 use Pterodactyl\Models\Server;
 use Pterodactyl\Services\Daemon\DaemonConnection;
 use Pterodactyl\Services\Daemon\FilesClient;
+use RuntimeException;
 
 /** The files of one server, through its node. */
 final class ServerFiles
@@ -22,6 +23,7 @@ final class ServerFiles
     /** @return array<string, array{size: int, changed: string, link: bool}> name => facts; empty when the folder is not there */
     public function in(string $folder): array
     {
+        Turn::beat();
         // Whether a folder is there, the folder above says: asked for a missing one, the node writes an error into its log.
         $path = trim($folder, '/');
         if ($path !== '' && ! $this->has($path)) {
@@ -60,15 +62,26 @@ final class ServerFiles
         $this->files->renameFiles('/', [['from' => $from, 'to' => $to]]);
     }
 
+    /** @param list<array{from: string, to: string}> $moves */
+    public function moveAll(array $moves): void
+    {
+        $this->files->renameFiles('/', $moves);
+    }
+
+    public function runnable(string $path): void
+    {
+        $this->files->chmodFiles('/', [['file' => $path, 'mode' => '0755']]);
+    }
+
     /** @return string the name of the archive, made in the folder it packs from. The node answers when it is done. */
     public function compress(string $name, string $in = '/'): string
     {
-        return (string) $this->files->compressFiles($in, [$name])['name'];
+        return Turn::node(fn (): string => (string) $this->files->compressFiles($in, [$name])['name']);
     }
 
     public function decompress(string $archive, string $in = '/'): void
     {
-        $this->files->decompressFile($in, $archive);
+        Turn::node(fn () => $this->files->decompressFile($in, $archive));
     }
 
     public function remove(string ...$paths): void
@@ -97,15 +110,29 @@ final class ServerFiles
      */
     public function borrow(string $path, callable $look): mixed
     {
-        $here = tempnam(sys_get_temp_dir(), 'versions');
+        $here = Scratch::make();
         try {
             $this->node()->request('GET', "/api/servers/{$this->server->uuid}/files/contents", [
-                'query' => ['file' => $path], 'sink' => $here, 'timeout' => 240,
+                'query' => ['file' => $path], 'sink' => $here, 'timeout' => 240, 'progress' => static fn () => Turn::beat(),
             ]);
 
             return $look($here);
         } finally {
             @unlink($here);
+        }
+    }
+
+    /** Hands a file that lies here to the node, piece by piece: it is too large for the memory. */
+    public function send(string $here, string $path): void
+    {
+        $handle = fopen($here, 'rb');
+        throw_if($handle === false, RuntimeException::class, 'The file is gone.');
+        try {
+            $this->node()->request('POST', "/api/servers/{$this->server->uuid}/files/write", [
+                'query' => ['file' => $path], 'body' => $handle, 'headers' => ['Content-Length' => (string) filesize($here)], 'timeout' => 900, 'progress' => static fn () => Turn::beat(),
+            ]);
+        } finally {
+            is_resource($handle) && fclose($handle);
         }
     }
 

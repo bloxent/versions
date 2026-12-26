@@ -8,7 +8,7 @@ return [
     ],
     'oldest' => [
         'label' => '最旧的 Minecraft 版本',
-        'help' => '例如 1.20.1。更旧的版本不会提供。留空：全部提供。',
+        'help' => '例如 1.20.1。更旧的版本不提供。留空表示全部。不适用于代理和 Bedrock。',
     ],
     'snapshots' => [
         'label' => '快照版本',

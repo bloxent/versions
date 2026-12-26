@@ -43,10 +43,12 @@ setup() {
 }
 
 part units 300 units.php
+part bedrock 120 bedrock.php
 part schedule 120 schedule.php
 part plans 300 plans.php
 if wanted proxy && setup; then part proxy 600 "proxy.php 'versions run minecraft'"; fi
 if wanted world && setup; then part world 600 "world.php 'versions run minecraft'"; fi
+if wanted release && setup; then part release 600 "release.php 'versions run minecraft'"; fi
 # The two that follow ask the real sources of the software.
 if docker exec "$box" timeout 30 curl -fsS -o /dev/null https://api.papermc.io/v2/projects/paper 2>/dev/null || docker exec "$box" timeout 30 curl -fsSI -o /dev/null https://fill.papermc.io/v3/projects/paper 2>/dev/null; then
     part sources 600 sources.php

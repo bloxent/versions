@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { Button, Checkbox, Dialog, Spinner, Switch, bytesToString } from '@pterodactyl/sdk';
 import { api, stopOf, type Plan, type Wish } from './api';
@@ -21,6 +21,13 @@ export function Summary({ wish, server, backup, onClose, onStarted }: Props) {
     const [saved, setSaved] = useState(backup);
     const [older, setOlder] = useState(false);
     const [fresh, setFresh] = useState(false);
+    const [agree, setAgree] = useState(false);
+    // On a phone the question may lie further down: a press on the button brings it up instead of staying dead.
+    const licence = useRef<HTMLDivElement>(null);
+    const ask = () => {
+        licence.current?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        licence.current?.querySelector<HTMLElement>('[role=checkbox], input')?.focus({ preventScroll: true });
+    };
     const back = wish === 'back';
     const full = back ? wish : { ...wish, egg };
     const plan = useQuery({
@@ -36,7 +43,7 @@ export function Summary({ wish, server, backup, onClose, onStarted }: Props) {
     });
     const start = useMutation({
         mutationFn: () => {
-            const yes = { backup: saved && !!plan.data?.backup.possible, older, fresh: fresh && plan.data?.world === 'apart' };
+            const yes = { backup: saved && !!plan.data?.backup.possible, older, fresh: fresh && plan.data?.world === 'apart', agree: agree && !!plan.data?.agree };
             return full === 'back' ? api.back(server, yes) : api.start(server, full, yes);
         },
         onSuccess: onStarted,
@@ -99,6 +106,8 @@ export function Summary({ wish, server, backup, onClose, onStarted }: Props) {
                                     )}
                                 </Fact>
                             )}
+                            {data.unseen && <Fact name={t('plan.world')}>{t('world.unseen')}</Fact>}
+                            {data.to.software === 'bedrock' && data.now.state !== 'none' && <Fact name={t('plan.stays')}>{t('plan.stays_bedrock')}</Fact>}
                             {data.addons.length > 0 && (
                                 <Fact name={t('plan.addons')}>
                                     {data.addons.map((one) => (
@@ -115,6 +124,25 @@ export function Summary({ wish, server, backup, onClose, onStarted }: Props) {
                                 <span>{t('worlds.sure')}</span>
                             </label>
                         )}
+                        {data.agree && !blocked && (
+                            <div ref={licence} className='versions-agree versions:border-t versions:border-border versions:pt-4'>
+                                <label className='versions:flex versions:min-h-10 versions:cursor-pointer versions:items-start versions:gap-3'>
+                                    <Checkbox className='versions:mt-0.5' checked={agree} onChange={setAgree} />
+                                    <span>
+                                        {t('plan.agree')}
+                                        <span className='versions:mt-0.5 versions:block versions:text-sm versions:text-muted-foreground'>{t('plan.agree_why')}</span>
+                                    </span>
+                                </label>
+                                <p className='versions:mt-1.5 versions:flex versions:flex-wrap versions:gap-x-4 versions:gap-y-1 versions:ps-7 versions:text-sm'>
+                                    <a className='versions-link' href='https://www.minecraft.net/eula' target='_blank' rel='noreferrer'>
+                                        {t('plan.licence')}
+                                    </a>
+                                    <a className='versions-link' href='https://go.microsoft.com/fwlink/?LinkId=521839' target='_blank' rel='noreferrer'>
+                                        {t('plan.privacy')}
+                                    </a>
+                                </p>
+                            </div>
+                        )}
                         {start.error && (
                             <p role='alert' className='versions-problem versions:text-sm'>
                                 {problem(start.error)}
@@ -128,7 +156,7 @@ export function Summary({ wish, server, backup, onClose, onStarted }: Props) {
                     {t('plan.cancel')}
                 </Button>
                 {data && !blocked && (
-                    <Button className='versions-start versions:min-h-10' isLoading={start.isPending} disabled={plan.isFetching || (data.worlds === 'older' && !older)} onClick={() => start.mutate()}>
+                    <Button className='versions-start versions:min-h-10' isLoading={start.isPending} disabled={plan.isFetching || (data.worlds === 'older' && !older)} onClick={() => (data.agree && !agree ? ask() : start.mutate())}>
                         {t(back ? 'back.start' : 'plan.start')}
                     </Button>
                 )}

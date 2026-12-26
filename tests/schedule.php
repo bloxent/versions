@@ -37,6 +37,23 @@ $is('one that got lost, as after a restart: it is started', true, Versions\Work:
 $is('and the change is queued again', 1, $ask(fn () => Versions\Work::wake())[2]);
 $is('and not a second time the next minute', false, Versions\Work::waits());
 $is('the scheduler asks it', 1, preg_match('/Work::wake\(\.\.\.\)\)->everyMinute\(\)->when\(Work::waits\(\.\.\.\)\)/', (string) file_get_contents(dirname(__DIR__).'/php/VersionsProvider.php')));
+// One worker at a time, and after a killed one it goes on within minutes, not after the longest time a step may take.
+Illuminate\Support\Facades\Cache::setDefaultDriver('array');
+$later = fn (int $seconds) => Illuminate\Support\Carbon::setTestNow(now()->addSeconds($seconds));
+$is('one at a time', [true, false], [Versions\Turn::take(7), Versions\Turn::take(7)]);
+$later(200);
+$is('after a killed worker the next one gets it', true, Versions\Turn::take(7));
+foreach ([100, 100, 100, 100] as $seconds) { $later($seconds); Versions\Turn::beat(); }
+$is('but not while there are signs of life', false, Versions\Turn::take(7));
+$is('nor while the node may still be packing', false, Versions\Turn::node(function () use ($later): bool { $later(900); return Versions\Turn::take(7); }));
+$later(200);
+$is('and then it is short again', true, Versions\Turn::take(7));
+Illuminate\Support\Facades\Cache::put('versions:turn:7', 'another one', 100);
+$later(30);
+$is('who has lost it stops', 'stopped', (function (): string { try { Versions\Turn::beat(); } catch (Versions\Overtaken) { return 'stopped'; } return 'went on'; })());
+Versions\Turn::leave();
+$is('and takes it from nobody', 'another one', Illuminate\Support\Facades\Cache::get('versions:turn:7'));
+Illuminate\Support\Carbon::setTestNow();
 DB::statement('drop table versions_changes');
 $is('without its table: nothing, and no fault', false, Versions\Work::waits());
 

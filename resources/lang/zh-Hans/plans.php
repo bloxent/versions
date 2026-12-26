@@ -17,4 +17,5 @@ return [
     'experimental' => '未完成的版本和构建',
     'experimental_help' => '快照版、测试版以及其他未标记为完成的构建。',
     'closing.stays' => '现在运行的内容继续运行，不会改回任何东西。',
+    'software.bedrock' => 'Bedrock Dedicated Server',
 ];

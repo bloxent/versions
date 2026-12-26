@@ -43,7 +43,7 @@ return [
         'runs_now' => '当前运行',
         'closed' => '尚未为此服务器开启：:names。如有需要，请咨询你的主机商。',
         'nothing' => '此面板的主机商没有为这台服务器提供可选软件。',
-        'no_jar' => '此服务器启动的不是 Java 文件，因此这里没有可更换的内容。',
+        'no_jar' => '此服务器既不启动 Java 文件，也不启动 Bedrock 服务器，因此这里没有可更改的内容。',
         'no_versions' => '没有可选的版本。',
         'not_found' => '没有找到',
         'loading' => '正在加载',
@@ -55,6 +55,10 @@ return [
         'old' => '无法联系 :name 的制作者。此列表获取于 :when。',
         'look' => '使用 :name 继续',
         'only_look' => '你可以在这里查看，但不能更改。服务器所有者可以授予你权限。',
+        'other' => '其他版本',
+        'other_help' => 'Mojang 在此只列出最新版本。若要旧版本，请输入完整的四段数字，例如 1.26.10.4。',
+        'other_use' => '查找',
+        'other_none' => 'Mojang 没有此编号的服务器。',
     ],
     'channel' => [
         'beta' => '测试版',
@@ -72,6 +76,7 @@ return [
         'mohist' => '同时运行 Forge 模组和插件。并非全部都能共存。',
         'velocity' => '代理：用一个地址连接多台服务器。',
         'waterfall' => '较旧的代理。制作者已停止维护，并建议使用 Velocity。',
+        'bedrock' => 'Mojang 的 Minecraft 服务器，适用于手机、主机和 Windows。',
     ],
     'plan' => [
         'world' => '世界位置',
@@ -97,6 +102,12 @@ return [
         'stays_off' => '它已关闭，并保持关闭。',
         'cancel' => '取消',
         'fabric' => '更换之前，我们会确认此文件确实来自 Fabric。',
+        'stays' => '保持不变',
+        'stays_bedrock' => '世界、设置、白名单、权限和你的附加包。',
+        'agree' => '我同意 Minecraft 许可协议和隐私政策。',
+        'agree_why' => 'Mojang 要求在下载前同意。',
+        'licence' => '阅读许可协议',
+        'privacy' => '阅读隐私政策',
     ],
     'java' => [
         'fine' => '需要 Java :needs 或更新版本。此服务器使用 Java :has。',
@@ -145,6 +156,7 @@ return [
         'install' => '运行安装程序',
         'start' => '启动服务器',
         'watch' => '等待其运行',
+        'unpack' => '解压文件',
     ],
     'done' => [
         'world_carry' => '之前的世界保存在文件夹 :folder 中。它会占用空间：确认一切正常后，可以在“文件”中删除。删除后，返回时将无法恢复它。',
@@ -157,6 +169,7 @@ return [
         'slow' => ':name 已就绪，但服务器仍在启动。请查看控制台。',
         'worlds' => '如果某个世界现在无法打开，请恢复更换之前的备份。',
         'console' => '打开控制台',
+        'address' => ':name 已就绪。此版本需要知道自己的公网地址：请在 server.properties 的 server-public-ip 中填写，否则玩家可能无法进入。',
     ],
     'failed' => [
         'world' => '无法复制世界。请检查剩余空间。',
@@ -175,10 +188,13 @@ return [
         'watch' => '节点有一段时间没有响应。',
         'stuck' => '注意：未能全部恢复原状。旧文件位于文件夹 :folder。',
         'other' => '发生了意外情况。面板日志中有更多信息。',
+        'whole' => '如果世界缺失或不完整：完整的世界位于文件夹 :world。启动服务器前，请先把它改回原来的名称。',
+        'played' => '在此期间游玩的内容保存在文件夹 :world。',
         'title_stuck' => '更换为 :name 中途停止。',
         'rights' => '此次更换所需的权限已被收回，因此在替换任何文件之前就已结束。',
         'title_unknown' => '退回没有成功。服务器和之前一样。',
         'title_stuck_unknown' => '退回中途停止。',
+        'unpack' => '无法解压文件。请检查是否有可用空间。',
     ],
     'stops' => [
         'space' => '本服务器的磁盘空间不足以复制世界：复制时最多需要 :need，目前可用 :free。请删除文件或旧的世界副本，或向服务商申请更多空间。',
@@ -197,6 +213,7 @@ return [
         'down' => '目前无法联系此软件的制作者。请一分钟后重试。',
         'unread' => '无法读取服务器文件。节点可能无法访问。请一分钟后重试。',
         'reading' => '仍在读取服务器文件。请稍后重试。',
+        'agree' => 'Mojang 要求在下载前同意其许可协议。请打开 Versions 并在那里同意。',
     ],
     'world' => [
         'space' => '世界占用 :size。复制期间最多需要 :need 的可用空间。',
@@ -207,6 +224,7 @@ return [
         'restore' => '恢复更改之前的世界。之后游玩过的世界保留在单独的文件夹中。',
         'fresh' => '改为使用新世界',
         'fresh_about' => '世界的三个文件夹都会改名保留。',
+        'unseen' => '无法从 server.properties 的 level-name 判断正在使用哪个世界，因此不会制作它的副本。请先进行备份。',
     ],
     'rights' => [
         'file_archive' => '压缩和解压文件',

@@ -37,6 +37,7 @@ use Versions\{Allowed, Eggs, Plan, Refused, Software, VersionsController};
 // A stand-in for the lists from outside.
 eval('namespace Versions; final class Sources {
     public function versions(string $s): array { return [["id" => "1.21", "stable" => true, "java" => null], ["id" => "1.22-pre1", "stable" => false, "java" => null]]; }
+    public function finished(string $s, string $v): ?bool { return array_column($this->versions($s), "stable", "id")[$v] ?? null; }
     public function builds(string $s, string $v): array { return [["id" => "9", "at" => null, "channel" => "beta", "changes" => []], ["id" => "8", "at" => null, "channel" => "stable", "changes" => []]]; }
     public function build(string $s, string $v, string $b): array { return $this->builds($s, $v)[$b === "9" ? 0 : 1]; }
     public function suggest(string $s): ?string { return "1.21"; }

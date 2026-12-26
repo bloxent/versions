@@ -88,21 +88,28 @@ final class Change extends Model
             'id' => $this->id, 'kind' => $this->kind, 'status' => $this->status, 'step' => $this->step, 'steps' => $this->steps, 'percent' => $this->percent,
             'note' => $this->note, 'from' => $about($this->from), 'to' => $about($this->to), 'by' => $this->user_name, 'first' => ($this->from['state'] ?? null) === 'none',
             'at' => $this->created_at?->toAtomString(), 'finished' => $this->finished_at?->toAtomString(),
-            'world' => $this->keptWorld(), 'backup' => isset($this->data['backup']), 'cancel' => $this->status === 'running' && $this->cancellable(), 'cancelling' => $this->cancel,
+            'world' => $this->keptWorld(), 'whole' => $this->note === 'stuck' ? $this->asideWorld() : null, 'played' => $this->status === 'running' ? null : $this->data['aside'] ?? null,
+            'backup' => isset($this->data['backup']), 'cancel' => $this->status === 'running' && $this->cancellable(), 'cancelling' => $this->cancel,
         ];
     }
 
     /** Where the world that was there before this change is now. Null: the change did not move it. @return array{action: string, folder: string}|null */
     private function keptWorld(): ?array
     {
-        $folder = array_find(array_column($this->data['shifted'] ?? [], 1), fn (string $name): bool => preg_match('/_(before|after)_\d+$/', $name) === 1);
+        $folder = $this->asideWorld();
 
         return $this->status === 'done' && $folder !== null ? ['action' => $this->data['world']['action'], 'folder' => $folder] : null;
+    }
+
+    /** The name under which this change has put the world aside that was there before it. */
+    private function asideWorld(): ?string
+    {
+        return array_find(array_column($this->data['shifted'] ?? [], 1), fn (string $name): bool => preg_match('/_(before|after)_\d+$/', $name) === 1);
     }
 
     /** Until the files are moved nothing has happened yet that would have to be undone. */
     public function cancellable(): bool
     {
-        return in_array($this->step, ['fetch', 'check', 'stop', 'backup'], true);
+        return ! isset($this->data['undo']) && in_array($this->step, ['fetch', 'check', 'unpack', 'stop', 'backup'], true);
     }
 }

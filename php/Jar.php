@@ -41,7 +41,7 @@ final class Jar
     /** @return array<string, string> name => content; empty when it is no jar or a name is in it twice */
     private static function inside(string $jar): array
     {
-        $path = tempnam(sys_get_temp_dir(), 'versions');
+        $path = Scratch::make();
         $zip = new ZipArchive;
         try {
             file_put_contents($path, $jar);

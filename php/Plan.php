@@ -13,6 +13,9 @@ use Pterodactyl\Models\User;
 /** What a change would do to one server, worked out before anything is touched. The start uses the same plan the person saw. */
 final class Plan
 {
+    /** A release of Bedrock is packed to less than a third; while it is unpacked the archive lies beside it. */
+    private const int UNPACKED = 5;
+
     public function __construct(
         private readonly Sources $sources,
         private readonly Eggs $eggs,
@@ -44,8 +47,8 @@ final class Plan
         }
         $target = $egg ?? $server->egg;
 
-        $java = $this->java($server, $target, $egg !== null, $software->id, $version);
-        if ($java['state'] === 'missing') {
+        $java = $software->kind === 'bedrock' ? null : $this->java($server, $target, $egg !== null, $software->id, $version);
+        if ($java !== null && $java['state'] === 'missing') {
             $stops[] = 'java';
         }
         if ($software->way === 'egg' && $server->skip_scripts) {
@@ -53,18 +56,18 @@ final class Plan
         }
 
         // Installers fetch more than one file; nobody tells how much before.
-        $size = $software->way === 'jar' ? $this->size($software->id, $version, $build) : null;
+        $size = $software->way === 'egg' ? null : $this->size($software->id, $version, $build) * ($software->way === 'zip' ? self::UNPACKED : 1);
         $live = $this->live($server);
         if ($server->disk > 0 && $size !== null && $live['disk'] + $size > $server->disk * 1024 * 1024) {
             $stops[] = 'disk';
         }
 
-        $variables = $user->can('startup.update', $server) || $egg !== null ? $this->eggs->versionVariables($target, $software, $version, $build) : [];
+        $variables = $user->can('startup.update', $server) || $egg !== null ? $this->eggs->versionVariables($target, $software, $version, $build, $facts['channel'] === 'stable') : [];
         $needs = ['file.create', 'file.update', 'file.delete'];
         if ($egg !== null || ($software->way === 'egg' && $variables !== [])) {
             $needs[] = 'startup.update';
         }
-        if ($java['state'] === 'change' && $egg === null) {
+        if ($java !== null && $java['state'] === 'change' && $egg === null) {
             $needs[] = 'startup.docker-image';
         }
         if ($software->way === 'egg') {
@@ -72,8 +75,16 @@ final class Plan
         }
 
         $files = new ServerFiles($server);
-        $seen = $software->kind === 'game' ? World::look($files, $now['software'] ?? null) : ['name' => null, 'layout' => null, 'join' => [], 'stale' => [], 'apart' => []];
-        $world = World::action($seen, $software->id, $this->modern($version));
+        $seen = match ($software->kind) {
+            'game' => World::look($files, $now['software'] ?? null),
+            'bedrock' => Bedrock::look($files),
+            default => ['name' => null, 'layout' => null, 'join' => [], 'stale' => [], 'apart' => []],
+        };
+        $held = $software->kind === 'bedrock' ? Bedrock::held($files, $seen['name']) : World::version($files, $seen['name']);
+        // Every other release of Bedrock writes its own number into the world when it opens it.
+        $world = $software->kind === 'bedrock'
+            ? ($seen['name'] === null || $version === ($held ?? $now['version']) ? null : 'keep')
+            : World::action($seen, $software->id, $this->modern($version));
         $extras = World::extras($seen, $software->id);
         $apart = $extras['join'] ?? [] ? [] : $seen['apart'];
         if ($seen['name'] !== null && $wish !== null) {
@@ -91,22 +102,25 @@ final class Plan
             }
         }
 
-        $held = World::version($files, $seen['name']);
         $plan = $this->finish($server, $user, $now, $software, $version, $stops, $needs, $live, $held);
         // A new world cannot be too new for anything, and neither can one that does not exist yet.
-        if ($world === 'fresh' || ($wish !== null && $seen['name'] === null && World::absent($files))) {
+        if ($world === 'fresh' || ($wish !== null && $seen['name'] === null && ($software->kind === 'bedrock' ? Bedrock::world($files) !== null : World::absent($files)))) {
             $plan['worlds'] = 'fine';
         }
 
         return $plan + [
             'space' => $space,
             'world' => $world,
+            'world_name' => $seen['name'],
             'extras' => $extras,
             'apart' => $world === 'fresh' ? [] : $apart,
+            'unseen' => $seen['unseen'] ?? false,
             'held' => $held,
             'to' => ['software' => $software->id, 'name' => $software->name, 'version' => $version, 'build' => $build],
             'channel' => $facts['channel'],
             'java' => $java,
+            // Mojang lets people download it only with a yes to its licence, and nobody else can give that.
+            'agree' => $software->way === 'zip',
             'egg' => $offered === null ? null : ['id' => $offered->id, 'name' => $offered->name, 'needed' => ! $fits, 'move' => $egg !== null],
             'reinstall' => $software->way === 'egg',
             // A later reinstall runs the script of the egg, and that may fetch something else.
@@ -141,8 +155,19 @@ final class Plan
                 $folders[$kept] = $name;
             }
         }
-        $seen = World::look($files, $now['software'] ?? null);
-        $world = $folders !== [] ? 'restore' : ($software?->kind === 'game' ? World::action($seen, $software->id, $this->modern($last->from['version'] ?? null)) : null);
+        $bedrock = (bool) ($last->data['zip'] ?? false);
+        $seen = $bedrock ? Bedrock::look($files) : World::look($files, $now['software'] ?? null);
+        $held = match (true) {
+            $bedrock => Bedrock::held($files, $seen['name']),
+            $software?->kind === 'game' => World::version($files, $seen['name']),
+            default => null,
+        };
+        $world = match (true) {
+            $folders !== [] => 'restore',
+            $bedrock => $seen['name'] === null || ($last->from['version'] ?? null) === ($held ?? $now['version']) ? null : 'keep',
+            $software?->kind === 'game' => World::action($seen, $software->id, $this->modern($last->from['version'] ?? null)),
+            default => null,
+        };
         $extras = World::extras($seen, $software?->id);
         $space = null;
         if (in_array($world, ['carry', 'keep'], true)) {
@@ -153,7 +178,6 @@ final class Plan
             }
         }
 
-        $held = $software?->kind === 'game' ? World::version($files, $seen['name']) : null;
         $plan = $this->finish($server, $user, $now, $software, $last->from['version'] ?? null, $stops, $needs, $this->live($server), $held);
         if ($wish === 'fresh' && $world !== 'restore' && $plan['worlds'] === 'older') {
             [$world, $plan['worlds'], $space] = ['fresh', 'fine', null];
@@ -167,6 +191,8 @@ final class Plan
         return $plan + [
             'space' => $space,
             'world' => $world,
+            'world_name' => $seen['name'],
+            'unseen' => $world === null && ($seen['unseen'] ?? false),
             'folders' => $folders,
             'extras' => $extras,
             'to' => array_intersect_key($last->from, array_flip(['software', 'name', 'version', 'build'])),
@@ -215,6 +241,7 @@ final class Plan
         return [
             'now' => array_intersect_key($now, array_flip(['state', 'software', 'name', 'version', 'build', 'jar'])),
             'sha' => $now['sha'],
+            'program' => $now['program'] ?? null,
             'running' => $live['running'],
             'worlds' => $this->worlds($now, $software, $version, $held),
             'addons' => $software === null ? [] : $this->addons($server, Software::find($now['software']), $software),

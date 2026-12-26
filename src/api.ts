@@ -1,7 +1,7 @@
 import { http } from '@pterodactyl/sdk';
 
 export type Folder = 'plugins' | 'mods';
-export type StepName = 'fetch' | 'check' | 'stop' | 'backup' | 'world' | 'swap' | 'install' | 'start' | 'watch';
+export type StepName = 'fetch' | 'check' | 'unpack' | 'stop' | 'backup' | 'world' | 'swap' | 'install' | 'start' | 'watch';
 
 /** A software in one version. Null where it is not known. */
 export interface Thing {
@@ -28,6 +28,10 @@ export interface Change {
     finished: string | null;
     /** Where the world from before is kept, when the change moved it. */
     world: { action: 'carry' | 'keep' | 'fresh' | 'restore'; folder: string } | null;
+    /** Not everything could be put back: here is the whole world from before, unless it is in its place. */
+    whole: string | null;
+    /** Put back, and this is what was played while the change was on. */
+    played: string | null;
     backup: boolean;
     cancel: boolean;
     cancelling: boolean;
@@ -36,7 +40,7 @@ export interface Change {
 export interface Offer {
     id: string;
     name: string;
-    kind: 'game' | 'proxy';
+    kind: 'game' | 'proxy' | 'bedrock';
     reachable: boolean;
 }
 
@@ -81,6 +85,8 @@ export interface Plan {
     worlds: 'fine' | 'newer' | 'older' | 'unknown';
     /** What happens to the world because the new software keeps it elsewhere. */
     world: 'carry' | 'keep' | 'apart' | 'restore' | null;
+    /** There are worlds, but which one is played cannot be told: no copy is made. */
+    unseen?: boolean;
     /** Room for the copy of the world, in bytes. size null: too large to count now; free null: no limit. */
     space: { size: number | null; need: number | null; free: number | null; short: boolean } | null;
     addons: { folder: Folder; count: number; keep: 'same' | 'maybe' | 'lost' }[];
@@ -89,7 +95,10 @@ export interface Plan {
     rights: string[];
     /** Only for a change, not for the way back. */
     channel?: Build['channel'];
-    java?: { needs: number; most: number | null; has: number | null; state: 'fine' | 'change' | 'missing' | 'new' | 'unknown'; label: string | null };
+    /** The person has to say yes to Mojang's licence before the download. */
+    agree?: boolean;
+    /** Null: Bedrock runs without Java. */
+    java?: { needs: number; most: number | null; has: number | null; state: 'fine' | 'change' | 'missing' | 'new' | 'unknown'; label: string | null } | null;
     egg?: { id: number; name: string; needed: boolean; move: boolean } | null;
     reinstall?: boolean;
     script?: string | null;
@@ -116,6 +125,7 @@ export interface Yes {
     older: boolean;
     /** Start with a new world, where the old one cannot come along whole. */
     fresh?: boolean;
+    agree?: boolean;
 }
 
 const at = (server: string, path = '') => `/api/client/servers/${server}/extensions/versions${path}`;

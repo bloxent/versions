@@ -68,6 +68,9 @@ final class Running
     {
         $files = new ServerFiles($server);
         $root = $files->in('/');
+        if (Bedrock::is($server)) {
+            return [self::bedrock($server, $files, $root), '', $root];
+        }
         $jar = $this->eggs->jar($server->startup, $server->egg, $server);
         if (isset($root[self::ARGUMENTS]) && str_contains($server->startup, self::ARGUMENTS)) {
             // Many eggs make a link of it, and the node reads no links: then the folder of the loader says it.
@@ -85,6 +88,33 @@ final class Running
         }
 
         return [null, 'versions:jar:'.hash('sha256', $server->uuid.$jar.$facts['size'].$facts['changed']), $root];
+    }
+
+    /**
+     * The program does not say what it is without being started. We know it when we put it there; else the world tells who opened it last, as long as
+     * the packs that lie here are not newer than that; else the egg, when it names one release and not only "latest".
+     *
+     * @param  array<string, array{size: int, changed: string, link: bool}>  $root
+     * @return array<string, mixed>
+     */
+    private static function bedrock(Server $server, ServerFiles $files, array $root): array
+    {
+        $size = $root[Bedrock::PROGRAM]['size'] ?? 0;
+        if ($size < 1) {
+            return ['state' => 'none', 'jar' => Bedrock::PROGRAM, 'sha' => null] + Jar::is(null);
+        }
+        $last = Change::query()->where('server_id', $server->id)->where('status', 'done')->latest('id')->first();
+        $version = ($last->data['program'] ?? null) === $size ? ($last->to['version'] ?? null) : null;
+        if ($version === null) {
+            $version = Bedrock::held($files, Bedrock::look($files)['name']);
+            $version = $version !== null && Bedrock::fits($version, array_map(strval(...), array_keys($files->in('behavior_packs')))) ? $version : null;
+        }
+        if ($version === null) {
+            $said = (string) ($server->resolvedVariables()->firstWhere('env_variable', 'BEDROCK_VERSION')->server_value ?? '');
+            $version = Bedrock::number($said) ? $said : null;
+        }
+
+        return ['state' => 'known', 'jar' => Bedrock::PROGRAM, 'sha' => null, 'program' => $size] + Jar::is('bedrock', $version, $version);
     }
 
     /** @return array{software: string|null, name: string|null, version: string|null, build: string|null, sha: string} */

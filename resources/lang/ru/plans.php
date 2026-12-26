@@ -17,4 +17,5 @@ return [
     'experimental' => 'Незавершённые версии и сборки',
     'experimental_help' => 'Снапшоты, беты и другие сборки, не помеченные как готовые.',
     'closing.stays' => 'То, что работает сейчас, продолжает работать, и ничего не откатывается.',
+    'software.bedrock' => 'Bedrock Dedicated Server',
 ];

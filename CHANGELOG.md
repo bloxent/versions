@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.0
+
+- Bedrock Dedicated Server: see which release runs and change to another one, the newest, the preview or any older one by its number
+- Worlds, settings, allowlist, permissions, your add-ons and the modules allowed for scripts stay. The world is copied before another release opens it, and going back brings both
+- Newer Bedrock releases are told the public address of the server, so that players do not get the inner one of the container
+- Mojang's licence is asked for before the download of a Bedrock server. Only a person can agree to it
+- A Java server that is still loading is told to stop again until it hears. Before, a change begun right after the start could end with "did not stop"
+- A change that fails while the node is away is put back as soon as the node answers again. Before, it could end with the world still under its other name and say that all was as before. If it really cannot be put back, the page says where the whole world is
+- The world is never put back or renamed while the server runs. When somebody starts the server in the middle of a change, it is stopped first, and what was played is kept in a folder of its own
+- After a restart of the panel a change goes on within minutes. Before, one that was copying a world could stand still for half an hour
+- Deleting a kept world warns whenever the way back still needs it, also after a way back
+- Addresses of sources are checked as they are written before anybody looks them up
+
 ## 1.1.0
 
 - Other extensions can ask for a change of software, with the rights of the person checked here. Market uses it for modpacks that need Fabric, Quilt, NeoForge or Forge

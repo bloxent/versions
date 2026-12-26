@@ -19,6 +19,10 @@ final class Outside
         if (($parts['scheme'] ?? '') !== 'https' || $host === '' || isset($parts['user']) || isset($parts['pass'])) {
             throw new RuntimeException('Only complete https addresses can be used.');
         }
+        // The name is judged as it is written, before anybody looks it up.
+        if (filter_var($host, FILTER_VALIDATE_IP) === false && preg_match('/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/D', $host) !== 1) {
+            throw new RuntimeException('This is not the name of a host.');
+        }
         $port = $parts['port'] ?? 443;
         $address = self::address($host);
 
@@ -47,6 +51,19 @@ final class Outside
         return $answer->body();
     }
 
+    /** Into a file, for what is too large for the memory. It has to be exactly as long as was said. */
+    public static function save(string $url, string $path, int $size, int $seconds): void
+    {
+        $answer = self::to($url, $seconds)
+            ->withOptions(['sink' => $path, 'progress' => static function (mixed $total, mixed $got) use ($size): void {
+                throw_if($got > $size, RuntimeException::class, 'The answer is too large.');
+                Turn::beat();
+            }])
+            ->get($url)->throw();
+        clearstatcache(true, $path);
+        throw_unless($answer->status() === 200 && filesize($path) === $size, RuntimeException::class, 'The source did not answer with the whole file.');
+    }
+
     /** @return array<mixed> */
     public static function json(string $url, int $seconds = 15): array
     {
@@ -68,6 +85,11 @@ final class Outside
         }
 
         return $all[0] ?? throw new RuntimeException('This address was not found.');
+    }
+
+    public static function isNumber(?string $address): bool
+    {
+        return $address !== null && filter_var($address, FILTER_VALIDATE_IP) !== false;
     }
 
     public static function isPublic(string $address): bool

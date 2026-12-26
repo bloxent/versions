@@ -49,6 +49,9 @@ final class Steps
 
     private const int BACKUP = 4 * 3600;
 
+    /** How often putting everything back is tried: about ten minutes, long enough for a node that starts anew. */
+    private const int UNDO = 20;
+
     private Server $server;
 
     private ServerFiles $files;
@@ -78,11 +81,12 @@ final class Steps
             Auth::setUser($user);
         }
         try {
+            if (isset($change->data['undo'])) {
+                return $this->undo($change, ...$change->data['undo']);
+            }
             // Asked for during the last step before the swap: it still counts, because nothing is swapped yet.
             if ($change->cancel && ($change->cancellable() || ($change->step === 'swap' && ! ($change->data['swapping'] ?? false)))) {
-                $this->undo($change, 'cancelled', 'cancelled');
-
-                return self::NEXT;
+                return $this->undo($change, 'cancelled', 'cancelled');
             }
             throw_if($server->isSuspended() || $server->transfer !== null, Refused::class, 'busy');
             // Rights can be taken away while a change runs. Until the files are swapped it then ends; after that it is brought to an end,
@@ -90,8 +94,10 @@ final class Steps
             throw_unless(($change->data['swapping'] ?? false) || $change->allowed($server), Refused::class, 'rights');
 
             return $this->{$change->step}($change);
+        } catch (Overtaken $problem) {
+            throw $problem;
         } catch (Refused $problem) {
-            $this->undo($change, 'failed', $problem->getMessage());
+            return $this->undo($change, 'failed', $problem->getMessage());
         } catch (Throwable $problem) {
             // The node or a source may be away for a moment.
             $again = ($change->data['again'] ?? 0) + 1;
@@ -101,12 +107,11 @@ final class Steps
                 return self::WAIT * $again;
             }
             report($problem);
-            $this->undo($change, 'failed', $change->step);
+
+            return $this->undo($change, 'failed', $change->step);
         } finally {
             Auth::forgetGuards();
         }
-
-        return self::NEXT;
     }
 
     private function fetch(Change $change): int
@@ -117,6 +122,9 @@ final class Steps
             $file = $this->sources->file($want['software'], $want['version'], $want['build']);
             $this->files->folder('.versions');
             $this->files->folder($change->folder());
+            if ($change->data['zip'] ?? false) {
+                return $this->bring($change, $file);
+            }
             if ($file['push']) {
                 $body = $this->sources->starter($want['version'], $want['build']);
                 $this->files->write($new, $body);
@@ -155,6 +163,12 @@ final class Steps
     private function check(Change $change): int
     {
         $data = $change->data;
+        if ($data['zip'] ?? false) {
+            // Looked at before it was handed on. Now only: did all of it arrive?
+            throw_if(($this->files->in('/'.$change->folder().'/new')[Release::ARCHIVE]['size'] ?? 0) !== $data['size'], Refused::class, 'fetch');
+
+            return $this->forward($change);
+        }
         $found = $this->files->borrow($change->folder().'/new.jar', fn (string $path): array => Running::read($path) + ['hash' => hash_file($data['algo'], $path), 'config' => Listen::bundled($path)]);
         if (! hash_equals($data['hash'], $found['hash'])) {
             throw new Refused('check');
@@ -173,20 +187,88 @@ final class Steps
         return $this->forward($change);
     }
 
-    private function stop(Change $change): int
+    /**
+     * Mojang's site does not answer the node's own downloads, so the file comes by way of the panel. Here it is checked too: its sum is the one
+     * Mojang's storage gives for this address, and then it is looked at from outside: what it holds, and that nothing in it leads elsewhere.
+     */
+    private function bring(Change $change, array $file): int
     {
-        if ($this->state() === 'offline') {
-            return $this->forward($change);
+        $folder = $change->folder().'/new';
+        $this->files->folder($folder);
+        // One that a killed worker has left of this change goes first, and the new one is written down before it is filled.
+        Scratch::drop($change->data['here'] ?? null);
+        $this->remember($change, ['here' => $here = Scratch::make()]);
+        $change->save();
+        try {
+            try {
+                Outside::save($file['url'], $here, $file['size'], 600);
+                throw_unless(hash_equals($file['hash'], (string) hash_file($file['algo'], $here)), Refused::class, 'check');
+            } catch (Throwable $problem) {
+                $this->sources->forget($change->to['version']);
+                throw $problem;
+            }
+            $found = Bedrock::inspect($here);
+            $this->files->send($here, "$folder/".Release::ARCHIVE);
+        } finally {
+            @unlink($here);
         }
-        if (! isset($change->data['stopping'])) {
-            $this->power->send($this->server, 'stop');
-            $this->remember($change, ['stopping' => time()]);
-        } elseif (time() - $change->data['stopping'] > self::STOP) {
-            // Nobody is thrown out by force here: that can damage a world.
-            throw new Refused('stop');
+        $this->remember($change, ['here' => null, 'size' => $file['size'], 'brought' => $found['units'], 'program' => $found['program'], 'address' => $found['address']]);
+
+        return $this->forward($change);
+    }
+
+    /** While the server still runs. The node answers when it is done. */
+    private function unpack(Change $change): int
+    {
+        $folder = $change->folder().'/new';
+        if ($this->files->has("$folder/".Release::ARCHIVE)) {
+            $this->files->decompress(Release::ARCHIVE, "/$folder");
+            throw_if(($this->files->in("/$folder")[Bedrock::PROGRAM]['size'] ?? 0) !== $change->data['program'], Refused::class, 'check');
+            $this->files->runnable("$folder/".Bedrock::PROGRAM);
+            $this->files->remove("$folder/".Release::ARCHIVE);
         }
 
+        return $this->forward($change);
+    }
+
+    private function stop(Change $change): int
+    {
+        $state = $this->state();
+        if ($state === 'offline') {
+            return $this->forward($change);
+        }
+        // Nobody is thrown out by force here: that can damage a world.
+        throw_unless($this->halt($change, $state), Refused::class, 'stop');
+
         return self::WAIT;
+    }
+
+    /** Tells a running server to stop. False: it does not listen. */
+    private function halt(Change $change, string $state): bool
+    {
+        if (! isset($change->data['stopping'])) {
+            $this->power->send($this->server, 'stop');
+            $this->remember($change, ['stopping' => time(), 'halted' => true, 'asked' => time(), 'loading' => $state === 'starting']);
+        } elseif (time() - $change->data['stopping'] > self::STOP) {
+            return false;
+        } elseif (($change->data['loading'] ?? false) && time() - ($change->data['asked'] ?? 0) > 30) {
+            // A game that is still loading answers "stop" with an error and goes on: it is told again until it hears.
+            $this->power->send($this->server, 'stop');
+            $this->remember($change, ['asked' => time()]);
+        }
+
+        return true;
+    }
+
+    /** Somebody has started it again: it is told to stop once more, and the second time the change ends. */
+    private function stopAgain(Change $change): int
+    {
+        isset($change->data['shifted']) && $this->remember($change, ['played' => true]);
+        throw_if(($change->data['restarted'] ?? 0) > 0, Refused::class, 'started');
+        $this->remember($change, ['restarted' => 1, 'stopping' => null]);
+        $change->step = 'stop';
+
+        return self::NEXT;
     }
 
     private function backup(Change $change): int
@@ -218,11 +300,7 @@ final class Steps
     {
         // Somebody may have started it again during a long backup.
         if ($this->state() !== 'offline') {
-            throw_if(($change->data['restarted'] ?? 0) > 0, Refused::class, 'started');
-            $this->remember($change, ['restarted' => 1, 'stopping' => null]);
-            $change->step = 'stop';
-
-            return self::NEXT;
+            return $this->stopAgain($change);
         }
         $folder = $change->folder();
         if (! isset($change->data['swapping'])) {
@@ -234,6 +312,9 @@ final class Steps
         $this->files->folder("$folder/old");
 
         $this->settings($change);
+        if ($change->data['zip'] ?? false) {
+            return $this->exchange($change);
+        }
         $jar = $this->eggs->jar($this->server->startup, $this->server->egg, $this->server);
 
         // First everything of the old software goes away, then the new comes in.
@@ -271,6 +352,75 @@ final class Steps
         }
 
         return $this->forward($change);
+    }
+
+    /** The same with a whole release. Worlds, settings, lists and what people have added themselves are not among what is moved. */
+    private function exchange(Change $change): int
+    {
+        $before = $change->kind === 'back' ? Change::query()->findOrFail($change->data['of']) : null;
+        if (! isset($change->data['units'])) {
+            $this->remember($change, $before !== null
+                ? ['units' => $before->data['units'], 'program' => $before->from['program'] ?? null]
+                : ['units' => Release::units($this->files, $change->data['brought'], $this->broughtBefore($change))]);
+            $change->save();
+        }
+        $release = $this->exchanged($change);
+        if (! ($change->data['cleared'] ?? false)) {
+            $release->putAside();
+            $this->remember($change, ['cleared' => true]);
+            $change->save();
+        }
+        $release->bringIn();
+        throw_if($before === null && ($this->files->in('/')[Bedrock::PROGRAM]['size'] ?? 0) !== $change->data['program'], Refused::class, 'swap');
+        if ($before !== null) {
+            $this->unlisten($before->data['listened'] ?? null);
+
+            return $this->forward($change);
+        }
+        $old = $change->folder().'/old/'.Bedrock::MODULES;
+        if ($this->files->has(Bedrock::MODULES) && $this->files->has($old)) {
+            $modules = Bedrock::modules($this->files->text(Bedrock::MODULES), $this->files->text($old));
+            $modules === null || $this->files->write(Bedrock::MODULES, $modules);
+        }
+        if ($change->data['address'] ?? false) {
+            $this->address($change);
+        }
+        if ($this->files->has($change->folder().'/new')) {
+            $this->files->remove($change->folder().'/new');
+        }
+
+        return $this->forward($change);
+    }
+
+    private function exchanged(Change $change): Release
+    {
+        return new Release($this->files, $change->data['units'], $change->folder().'/old', $change->kind === 'back' ? ".versions/{$change->data['of']}/old" : $change->folder().'/new');
+    }
+
+    /** What the release that lies here now had brought, if we put it there. @return list<string> */
+    private function broughtBefore(Change $change): array
+    {
+        $last = Change::query()->where('server_id', $change->server_id)->where('status', 'done')->whereKeyNot($change->id)->latest('id')->first();
+
+        return $last !== null && $last->kind === 'change' && isset($change->from['program']) && ($last->data['program'] ?? null) === $change->from['program'] ? $last->data['brought'] ?? [] : [];
+    }
+
+    /** Newer releases tell every player the address to connect to, and inside a container they only know one that nobody else can reach. */
+    private function address(Change $change): void
+    {
+        $place = $this->server->allocation;
+        $address = Bedrock::reachable($place?->ip_alias, $place?->ip);
+        $old = $this->files->text('server.properties');
+        [$new, $known] = Bedrock::address($old, $address);
+        if ($new !== null) {
+            // Written down first: a worker that dies in between would not find what to take back.
+            $this->remember($change, ['listened' => ['file' => 'server.properties', 'lines' => Listen::changed($old, $new)]]);
+            $change->save();
+            $this->files->write('server.properties', $new);
+        }
+        if (! $known) {
+            $this->remember($change, ['unknown_address' => true]);
+        }
     }
 
     /** Another proxy than before listens on the server's main port. */
@@ -412,13 +562,14 @@ final class Steps
             return $this->finish($change, null);
         }
         $change->step = $next;
-        $change->percent = max($change->percent, ['check' => 42, 'stop' => 48, 'backup' => 55, 'swap' => 70, 'install' => 75, 'start' => 90, 'watch' => 94][$next] ?? 0);
+        $change->percent = max($change->percent, ['check' => 42, 'unpack' => 45, 'stop' => 48, 'backup' => 55, 'swap' => 70, 'install' => 75, 'start' => 90, 'watch' => 94][$next] ?? 0);
 
         return self::NEXT;
     }
 
     private function finish(Change $change, ?string $note): int
     {
+        $note ??= ($change->data['unknown_address'] ?? false) ? 'address' : null;
         // Without an old file, on a server that had none, there is nothing to go back to.
         $kept = $this->files->in('/'.$change->folder().'/old') !== [] || isset($change->data['shifted']);
         $change->forceFill(['status' => 'done', 'percent' => 100, 'note' => $note, 'kept' => $kept, 'finished_at' => now()]);
@@ -426,6 +577,7 @@ final class Steps
         Activity::event('server:versions.'.$change->kind)->subject($this->server)->property(['from' => $about($change->from), 'to' => $about($change->to)])->log();
         // One way back is kept. Older files would only fill the disk.
         rescue(function () use ($change): void {
+            $this->stuckOnes($change);
             $old = array_filter(array_keys($this->files->in('/.versions')), fn (string|int $name): bool => (string) $name !== (string) $change->id);
             if ($old !== []) {
                 $this->files->remove(...array_map(fn (string|int $name): string => ".versions/$name", $old));
@@ -436,30 +588,75 @@ final class Steps
         return self::NEXT;
     }
 
-    /** Puts everything back as it was and says why. */
-    private function undo(Change $change, string $status, string $note): void
+    /** From now on this change is only put back, also after a worker was killed at it. */
+    public function giveUp(Change $change, string $status, string $note): void
     {
+        $this->remember($change, ['undo' => [$status, $note], 'again' => null, 'stopping' => null]);
+        $change->save();
+    }
+
+    /**
+     * Puts everything back as it was and says why. The node may be away while it is asked for that, so it is tried again for some minutes, and
+     * every part of it can be done again. The change runs until then: nobody begins another one on a half server.
+     *
+     * @return int seconds to wait before the next try
+     */
+    private function undo(Change $change, string $status, string $note): int
+    {
+        isset($change->data['undo']) || $this->giveUp($change, $status, $note);
+        $moved = ($change->data['swapping'] ?? false) || isset($change->data['shifted']);
         try {
-            if (isset($change->data['pull'])) {
-                rescue(fn () => $this->files->stopPull($change->data['pull']), report: false);
+            if (! ($change->data['restored'] ?? false)) {
+                // Never under a running server: it would write on into a world that is not there any more.
+                if ($moved && ($state = $this->state()) !== 'offline') {
+                    if ($this->halt($change, $state)) {
+                        $this->remember($change, ['played' => true]);
+
+                        return self::WAIT;
+                    }
+
+                    return $this->ended($change, $status, 'stuck');
+                }
+                if ($change->data['swapping'] ?? false) {
+                    $this->restore($change);
+                }
+                $this->worldBack($change);
+                $this->remember($change, ['restored' => true]);
+                $change->save();
             }
-            if ($change->data['swapping'] ?? false) {
-                $this->restore($change);
-            }
-            $this->worldBack($change);
-            $this->clean($change);
-            if (($change->data['was_running'] ?? false) && isset($change->data['stopping']) && $this->state() === 'offline') {
+            if (($change->data['halted'] ?? false) && ! ($change->data['woken'] ?? false) && ! $this->server->isSuspended() && $this->state() === 'offline') {
                 $this->power->send($this->server, 'start');
+                $this->remember($change, ['woken' => true]);
+                $change->save();
             }
+            $this->tidy($change);
+        } catch (Overtaken $problem) {
+            throw $problem;
         } catch (Throwable $problem) {
+            $again = ($change->data['again'] ?? 0) + 1;
+            if ($again <= self::UNDO) {
+                $this->remember($change, ['again' => $again]);
+
+                return min(60, self::WAIT * $again);
+            }
             report($problem);
-            // The old files are still in the folder of this change; the page says where.
-            $note = ($change->data['swapping'] ?? false) ? 'stuck' : $note;
+            // What was moved is still in the folder of this change and under the other name of the world; the page says where.
+            $note = $moved && ! ($change->data['restored'] ?? false) ? 'stuck' : $note;
         }
+
+        return $this->ended($change, $status, $note);
+    }
+
+    private function ended(Change $change, string $status, string $note): int
+    {
+        // Not everything is back: that is no quiet end, also when somebody had asked for it.
+        $status = $note === 'stuck' ? 'failed' : $status;
         $change->forceFill(['status' => $status, 'note' => $note, 'finished_at' => now()]);
         if ($status === 'failed') {
             Activity::event('server:versions.failed')->subject($this->server)->property(['to' => trim(($change->to['name'] ?? '').' '.($change->to['version'] ?? ''))])->log();
         }
+
+        return self::NEXT;
     }
 
     /**
@@ -468,10 +665,10 @@ final class Steps
      */
     private function world(Change $change): int
     {
-        if ($this->state() !== 'offline') {
-            $change->step = 'stop';
-
-            return self::NEXT;
+        if (isset($change->data['shifted'])) {
+            $this->calm($change);
+        } elseif ($this->state() !== 'offline') {
+            return $this->stopAgain($change);
         }
         $want = $change->data['world'];
         if ($want['action'] === 'restore') {
@@ -520,11 +717,13 @@ final class Steps
             $archive = $this->pack($change, $dimension, $folder);
             $this->remember($change, ['joining' => ["$folder/$archive", "$name/$archive"]]);
             $change->save();
+            $this->calm($change);
             if ($this->files->has("$name/$dimension")) {
                 $this->files->remove("$name/$dimension");
             }
             $this->files->move("$folder/$archive", "$name/$archive");
             $this->files->decompress($archive, "/$name");
+            $this->calm($change);
             throw_unless($this->files->has("$name/$dimension"), Refused::class, 'world');
             $this->files->remove("$name/$archive");
         }
@@ -539,17 +738,50 @@ final class Steps
         if (! in_array([$name, $kept], $change->data['shifted'] ?? [], true)) {
             // Somebody's own folder of that name is not ours to replace.
             throw_if($this->files->has($kept), Refused::class, 'world');
+            $was = $this->written($name);
             $this->remember($change, ['archive' => $this->pack($change, $name)]);
+            // Packing takes minutes. What was packed while somebody played is torn, and a world that is played does not get another name.
+            $this->calm($change);
+            throw_if($this->written($name) !== $was, Refused::class, 'started');
             $this->shift($change, $name, $kept);
         }
         // Half a copy from a try before. The whole world is under the other name.
         if ($this->files->has($name) && $this->files->has($kept)) {
+            throw_if($this->played($change, $name, $kept), Refused::class, 'started');
             $this->files->remove($name);
         }
         $this->files->decompress($change->data['archive']);
+        $this->calm($change);
+        throw_if($this->played($change, $name, $kept), Refused::class, 'started');
         $this->remember($change, ['copied' => true]);
         $change->save();
         $this->files->remove($change->data['archive']);
+    }
+
+    /** Nobody has started the server while its world is in our hands. */
+    private function calm(Change $change): void
+    {
+        if ($this->state() !== 'offline') {
+            isset($change->data['shifted']) && $this->remember($change, ['played' => true]);
+            throw new Refused('started');
+        }
+    }
+
+    /** When the game last wrote into a world. 0: it does not say. */
+    private function written(string $name): int
+    {
+        return strtotime($this->files->in("/$name")['level.dat']['changed'] ?? '') ?: 0;
+    }
+
+    /** Whether somebody has played in the copy of a world. An unpacked file is as old as the packed one, give or take the second an archive rounds. */
+    private function played(Change $change, string $copy, string $kept): bool
+    {
+        [$new, $old] = [$this->written($copy), $this->written($kept)];
+        if ($new !== 0 && $old !== 0 && abs($new - $old) > 2) {
+            $this->remember($change, ['played' => true]);
+        }
+
+        return $change->data['played'] ?? false;
     }
 
     /** Packs a folder. A worker that dies while the node packs never learns the name: what is new since then is thrown away before the next try. */
@@ -611,27 +843,63 @@ final class Steps
         }
     }
 
+    /** Only gives names back, which is quick and can be done again. Nothing is deleted before the whole world is in its place. */
     private function worldBack(Change $change): void
     {
-        $moved = $change->data['shifted'] ?? [];
         $want = $change->data['world'] ?? [];
-        $this->unpacked($change);
-        foreach ($change->data['joining'] ?? [] as $archive) {
-            if ($this->files->has($archive)) {
-                $this->files->remove($archive);
+        $restores = ($want['action'] ?? null) === 'restore';
+        foreach (array_reverse($change->data['shifted'] ?? []) as [$from, $to]) {
+            if (! $this->files->has($to)) {
+                continue;
             }
-        }
-        // The copy goes, because the whole world is still there under the other name. One that was started on stays, aside.
-        if (in_array($want['action'] ?? null, ['carry', 'keep'], true) && $moved !== [] && $this->files->has($want['name']) && $this->files->has($moved[0][1])) {
-            isset($change->data['starting']) ? $this->files->move($want['name'], "{$want['name']}_after_{$change->id}") : $this->files->remove($want['name']);
-        }
-        foreach (array_reverse($moved) as [$from, $to]) {
-            if ($this->files->has($to) && ! $this->files->has($from)) {
+            if (! $restores && $this->files->has($from)) {
+                // Our copy goes, because the whole world is still there under the other name. What was played on stays, aside.
+                $copy = $want['action'] !== 'fresh' && $from === $want['name'] && ! isset($change->data['starting']) && ! $this->played($change, $from, $to);
+                if ($copy) {
+                    $this->files->folder('.versions');
+                    $this->files->folder($change->folder());
+                } else {
+                    $this->remember($change, ['aside' => "{$from}_after_{$change->id}"]);
+                }
+                $this->files->move($from, $copy ? $change->folder().'/copy' : "{$from}_after_{$change->id}");
+            }
+            if (! $this->files->has($from)) {
                 $this->files->move($to, $from);
             }
         }
-        if (isset($change->data['archive']) && $this->files->has($change->data['archive'])) {
-            $this->files->remove($change->data['archive']);
+    }
+
+    /** What a change that was put back has left lying, on the server and here. */
+    private function tidy(Change $change): void
+    {
+        Scratch::drop($change->data['here'] ?? null);
+        if (isset($change->data['pull'])) {
+            rescue(fn () => $this->files->stopPull($change->data['pull']), report: false);
+        }
+        $this->unpacked($change);
+        $this->unarchive($change);
+        $this->clean($change);
+        $this->stuckOnes($change);
+    }
+
+    private function unarchive(Change $change): void
+    {
+        foreach ([...$change->data['joining'] ?? [], $change->data['archive'] ?? null] as $archive) {
+            if ($archive !== null && $this->files->has($archive)) {
+                $this->files->remove($archive);
+            }
+        }
+    }
+
+    /** One that stopped halfway could not take its packed world away, which is as large as the world. The world itself stays under its other name. */
+    private function stuckOnes(Change $change): void
+    {
+        foreach (Change::query()->where('server_id', $change->server_id)->where('note', 'stuck')->whereKeyNot($change->id)->get() as $stuck) {
+            if (isset($stuck->data['archive']) || isset($stuck->data['joining'])) {
+                $this->unarchive($stuck);
+                $this->remember($stuck, ['archive' => null, 'joining' => null]);
+                $stuck->save();
+            }
         }
     }
 
@@ -656,11 +924,32 @@ final class Steps
         if (in_array($server->status, [Server::STATUS_REINSTALL_FAILED, Server::STATUS_INSTALL_FAILED], true) && isset($change->data['installing'])) {
             $server->forceFill(['status' => null])->save();
         }
+        if ($change->data['zip'] ?? false) {
+            if (isset($change->data['units'])) {
+                $release = $this->exchanged($change);
+                if (($change->data['cleared'] ?? false) && ! ($change->data['emptied'] ?? false)) {
+                    $release->takeOut();
+                    $this->remember($change, ['emptied' => true]);
+                    $change->save();
+                }
+                $release->putBack();
+            }
+            self::settle($server, $change->from, $this->changeEgg);
+
+            return;
+        }
         $jar = $this->eggs->jar($server->startup, $server->egg, $server);
         $kept = array_map(strval(...), array_keys($this->files->in("/$folder/old")));
+        if (! isset($change->data['olds'])) {
+            $this->remember($change, ['olds' => $kept]);
+            $change->save();
+        }
         $cleared = $change->data['cleared'] ?? false;
         foreach (array_unique(array_filter([$jar, $change->from['jar'], ...self::parts($change)])) as $part) {
             $name = str_replace('/', '__', $part);
+            if (! in_array($name, $kept, true) && in_array($name, $change->data['olds'], true)) {
+                continue; // It is back already, from a try before.
+            }
             // Only what the change itself brought goes away: something old that was never moved stays.
             if (($cleared || in_array($name, $kept, true)) && $this->files->has($part)) {
                 if ($change->kind === 'back') {

@@ -23,11 +23,13 @@ Copy [share/Versioned.php](../share/Versioned.php) into your extension and put y
 | `eggMissing(server, software)` | `none`: no egg has the installer of that software. `closed`: one has it, but the owner has not opened it for other servers |
 | `hold(server, by, minutes)`, `release(server, by)` | While your work goes on, nobody else changes the software of this server |
 
-`want` takes `software` (paper, folia, purpur, vanilla, fabric, quilt, neoforge, forge, mohist, velocity, waterfall), `version`, `build` (null: the one its makers recommend) and `world`:
+`want` takes `software` (paper, folia, purpur, vanilla, fabric, quilt, neoforge, forge, mohist, velocity, waterfall, bedrock), `version`, `build` (null: the one its makers recommend) and `world`:
 
 - `along`: the world as it is now is kept under another name, and a copy goes on.
 - `fresh`: the world is kept, and a new one begins.
 - `as_is`: the world is only touched where the software makes that necessary.
+
+`bedrock` can be planned, but `begin` refuses it with the stop `agree`: Mojang asks for a yes to its licence before the download, and only a person on the page of Versions can give it.
 
 `by` is the id of your extension. It has to be the same in `hold()` and in everything you ask while you hold the server.
 

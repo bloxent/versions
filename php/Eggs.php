@@ -13,7 +13,7 @@ use Pterodactyl\Services\Extensions\ExtensionSettings;
 final class Eggs
 {
     /** Variables that say which software an install script fetches. */
-    private const array SIGNS = ['NEOFORGE_VERSION' => 'neoforge', 'FORGE_VERSION' => 'forge', 'FABRIC_VERSION' => 'fabric', 'VELOCITY_VERSION' => 'velocity', 'VANILLA_VERSION' => 'vanilla'];
+    private const array SIGNS = ['NEOFORGE_VERSION' => 'neoforge', 'FORGE_VERSION' => 'forge', 'FABRIC_VERSION' => 'fabric', 'VELOCITY_VERSION' => 'velocity', 'VANILLA_VERSION' => 'vanilla', 'BEDROCK_VERSION' => 'bedrock'];
 
     /** @var array<int, array{software: list<string>, target: list<string>}>|null */
     private ?array $fields = null;
@@ -36,7 +36,10 @@ final class Eggs
         $all = (array) (new ExtensionSettings('versions'))->get('software', Software::ids());
         $own = $this->fields($egg)['software'];
 
-        return array_values(array_intersect(Software::ids(), $own ?: $all));
+        // The two Minecrafts cannot open each other's worlds, so neither is offered in place of the other.
+        $bedrock = Bedrock::runs((string) $egg->startup);
+
+        return array_values(array_filter(array_intersect(Software::ids(), $own ?: $all), fn (string $id): bool => ($id === 'bedrock') === $bedrock));
     }
 
     /**
@@ -75,6 +78,9 @@ final class Eggs
                 return $software;
             }
         }
+        if (Bedrock::runs((string) $egg->startup)) {
+            return 'bedrock';
+        }
         // "NeoForge" also holds "forge", "Purpur (Paper)" also "paper": the more special name comes first.
         foreach (['neoforge', 'forge', 'quilt', 'fabric', 'mohist', 'folia', 'purpur', 'velocity', 'waterfall', 'paper', 'vanilla'] as $software) {
             if (stripos($egg->name, $software) !== false) {
@@ -87,6 +93,9 @@ final class Eggs
 
     public function kind(Egg $egg): string
     {
+        if (Bedrock::runs((string) $egg->startup)) {
+            return 'bedrock';
+        }
         $files = (string) $egg->inherit_config_files;
         if (str_contains($files, 'server.properties')) {
             return 'game';
@@ -118,6 +127,9 @@ final class Eggs
     {
         if ($software->way === 'egg') {
             return $this->installs($egg) === $software->id;
+        }
+        if ($software->way === 'zip') {
+            return Bedrock::runs($startup);
         }
 
         return $this->kind($egg) === $software->kind && $this->jar($startup, $egg) !== null;
@@ -154,7 +166,7 @@ final class Eggs
      *
      * @return array<string, string> name => value
      */
-    public function versionVariables(Egg $egg, Software $software, string $version, string $build): array
+    public function versionVariables(Egg $egg, Software $software, string $version, string $build, bool $finished = true): array
     {
         if ($this->installs($egg) !== $software->id) {
             return [];
@@ -163,6 +175,8 @@ final class Eggs
             'forge' => ['FORGE_VERSION' => $build],
             'neoforge' => ['NEOFORGE_VERSION' => $build],
             'fabric' => ['LOADER_VERSION' => $build],
+            // The scripts of the usual eggs look in the folder of the finished releases only.
+            'bedrock' => $finished ? ['BEDROCK_VERSION' => $build] : [],
             default => ['BUILD_NUMBER' => $build],
         };
         $set = [];

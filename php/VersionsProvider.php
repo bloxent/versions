@@ -38,7 +38,7 @@ final class VersionsProvider extends ExtensionProvider
             Setting::make('software', 'software', Software::ids())->multiselect(Software::options())
                 ->label('Software')->help('What people can choose. A single egg can have its own list: Eggs, the egg, Versions. Quilt, NeoForge and Forge need an egg with their installer.'),
             Setting::make('oldest', 'oldest', '', ['nullable', 'string', 'regex:/^\d+(\.\d+){1,2}$/'])
-                ->label('Oldest Minecraft version')->help('For example 1.20.1. Older ones are not offered. Empty: all of them.'),
+                ->label('Oldest Minecraft version')->help('For example 1.20.1. Older ones are not offered. Empty: all of them. Does not count for proxies and Bedrock.'),
             Setting::make('snapshots', 'snapshots', true, ['boolean'])->field('toggle')
                 ->label('Snapshots')->help('Unfinished versions can be shown when somebody asks for them. They are never offered first.'),
             Setting::make('backup', 'backup', true, ['boolean'])->field('toggle')

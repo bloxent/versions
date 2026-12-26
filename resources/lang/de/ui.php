@@ -43,7 +43,7 @@ return [
         'runs_now' => 'läuft jetzt',
         'closed' => 'Für diesen Server noch nicht freigeschaltet: :names. Frag deinen Host, wenn du eine davon brauchst.',
         'nothing' => 'Der Host dieses Panels bietet für diesen Server keine Software zur Auswahl an.',
-        'no_jar' => 'Dieser Server startet keine Java-Datei, hier gibt es also nichts zu ändern.',
+        'no_jar' => 'Dieser Server startet weder eine Java-Datei noch den Bedrock-Server, hier gibt es also nichts zu ändern.',
         'no_versions' => 'Es gibt keine Versionen zur Auswahl.',
         'not_found' => 'Nichts gefunden',
         'loading' => 'Wird geladen',
@@ -55,6 +55,10 @@ return [
         'old' => 'Die Macher von :name sind nicht erreichbar. Diese Liste ist von :when.',
         'look' => 'Weiter mit :name',
         'only_look' => 'Du darfst hier schauen, aber nichts ändern. Der Besitzer des Servers kann dir das Recht dazu geben.',
+        'other' => 'Andere Version',
+        'other_help' => 'Mojang nennt hier nur die neueste. Gib bei einer älteren alle vier Zahlen ein, zum Beispiel 1.26.10.4.',
+        'other_use' => 'Suchen',
+        'other_none' => 'Mojang hat keinen Server mit dieser Nummer.',
     ],
     'channel' => [
         'beta' => 'Beta',
@@ -72,6 +76,7 @@ return [
         'mohist' => 'Forge-Mods und Plugins zusammen. Nicht alle vertragen sich.',
         'velocity' => 'Ein Proxy: eine Adresse vor mehreren Servern.',
         'waterfall' => 'Ein älterer Proxy. Seine Macher haben ihn beendet und raten zu Velocity.',
+        'bedrock' => 'Der Minecraft-Server von Mojang für Handys, Konsolen und Windows.',
     ],
     'plan' => [
         'world' => 'Ort der Welt',
@@ -97,6 +102,12 @@ return [
         'stays_off' => 'Er ist aus und bleibt aus.',
         'cancel' => 'Abbrechen',
         'fabric' => 'Vor dem Wechsel prüfen wir, ob diese Datei wirklich die von Fabric ist.',
+        'stays' => 'Bleibt, wie es ist',
+        'stays_bedrock' => 'Welten, Einstellungen, Zulassungsliste, Rechte und deine Add-ons.',
+        'agree' => 'Ich stimme der Minecraft-Lizenz und der Datenschutzerklärung zu.',
+        'agree_why' => 'Mojang verlangt das vor dem Download.',
+        'licence' => 'Lizenz lesen',
+        'privacy' => 'Datenschutzerklärung lesen',
     ],
     'java' => [
         'fine' => 'Braucht Java :needs oder neuer. Dieser Server hat Java :has.',
@@ -148,6 +159,7 @@ return [
         'install' => 'Installer ausführen',
         'start' => 'Server starten',
         'watch' => 'Warten, bis er läuft',
+        'unpack' => 'Dateien entpacken',
     ],
     'done' => [
         'world_carry' => 'Die Welt von vorher liegt im Ordner :folder. Er belegt Platz: Wenn alles läuft, kannst du ihn unter Dateien löschen. Danach kann Zurückgehen die Welt nicht mehr holen.',
@@ -160,6 +172,7 @@ return [
         'slow' => ':name ist eingerichtet, aber der Server startet noch. Sieh in die Konsole.',
         'worlds' => 'Falls sich eine Welt jetzt nicht öffnet, stelle ein Backup von vor dem Wechsel wieder her.',
         'console' => 'Konsole öffnen',
+        'address' => ':name ist eingerichtet. Diese Version muss ihre öffentliche Adresse kennen: Trage sie in server.properties bei server-public-ip ein, sonst kommen Spieler vielleicht nicht hinein.',
     ],
     'failed' => [
         'world' => 'Die Welt ließ sich nicht kopieren. Prüfe, ob genug Platz frei ist.',
@@ -178,10 +191,13 @@ return [
         'watch' => 'Der Node hat eine Zeit lang nicht geantwortet.',
         'stuck' => 'Achtung: Nicht alles konnte zurückgelegt werden. Die alten Dateien liegen im Ordner :folder.',
         'other' => 'Etwas Unerwartetes ist passiert. Mehr steht im Log des Panels.',
+        'whole' => 'Falls die Welt fehlt oder nicht vollständig ist: Die ganze liegt im Ordner :world. Gib ihm seinen alten Namen zurück, bevor du den Server startest.',
+        'played' => 'Was in der Zwischenzeit gespielt wurde, liegt im Ordner :world.',
         'title_stuck' => 'Der Wechsel zu :name ist auf halbem Weg stehen geblieben.',
         'rights' => 'Ein Recht für diesen Wechsel wurde entzogen. Er wurde beendet, bevor etwas getauscht war.',
         'title_unknown' => 'Das Zurückgehen hat nicht geklappt. Der Server ist, wie er vorher war.',
         'title_stuck_unknown' => 'Das Zurückgehen ist auf halbem Weg stehen geblieben.',
+        'unpack' => 'Die Dateien konnten nicht entpackt werden. Prüfe, ob genug Platz frei ist.',
     ],
     'stops' => [
         'space' => 'Auf der Platte dieses Servers ist kein Platz, um die Welt zu kopieren: Während des Kopierens werden bis zu :need gebraucht, frei sind :free. Lösche Dateien oder alte Weltkopien oder bitte deinen Anbieter um mehr Platz.',
@@ -200,6 +216,7 @@ return [
         'down' => 'Die Macher dieser Software sind gerade nicht erreichbar. Versuche es in einer Minute noch einmal.',
         'unread' => 'Die Serverdatei konnte nicht gelesen werden. Vielleicht ist der Node nicht erreichbar. Versuche es in einer Minute noch einmal.',
         'reading' => 'Die Serverdatei wird noch gelesen. Versuche es gleich noch einmal.',
+        'agree' => 'Mojang verlangt vor dem Download ein Ja zur Lizenz. Öffne Versions und stimme dort zu.',
     ],
     'world' => [
         'space' => 'Die Welt belegt :size. Während sie kopiert wird, müssen bis zu :need frei sein.',
@@ -210,6 +227,7 @@ return [
         'restore' => 'Die Welt von vor dem Wechsel kommt zurück. Die seither bespielte bleibt in einem eigenen Ordner.',
         'fresh' => 'Stattdessen mit neuer Welt beginnen',
         'fresh_about' => 'Alle drei Ordner der Welt bleiben unter anderem Namen erhalten.',
+        'unseen' => 'Welche Welt gespielt wird, lässt sich an level-name in server.properties nicht erkennen. Deshalb wird keine Kopie gemacht. Mach zuerst ein Backup.',
     ],
     'rights' => [
         'file_archive' => 'Dateien packen und entpacken',

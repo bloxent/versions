@@ -24,7 +24,7 @@ final class Begin
     {
         throw_unless(in_array($software, $this->eggs->allowed($server), true), Refused::class, 'gone');
         if ($version !== null) {
-            $stable = array_column($this->sources->versions($software), 'stable', 'id')[$version] ?? null;
+            $stable = $this->sources->finished($software, $version);
             throw_if($stable === null || (! $stable && ! $this->snapshots($server)) || ! $this->newEnough($software, $version), Refused::class, 'gone');
         }
     }
@@ -39,7 +39,7 @@ final class Begin
     {
         $oldest = (string) self::setting('oldest', '');
 
-        return $oldest === '' || Software::find($software)->kind === 'proxy' || ($this->sources->compare($version, $oldest) ?? 0) >= 0;
+        return $oldest === '' || Software::find($software)->kind !== 'game' || ($this->sources->compare($version, $oldest) ?? 0) >= 0;
     }
 
     public static function setting(string $key, mixed $default): mixed
@@ -48,8 +48,9 @@ final class Begin
     }
 
     /**
-     * @param  array{egg?: bool, backup?: bool, older?: bool, fresh?: bool, world?: 'along'|'fresh'|null}  $wish  world: what another extension wants for
-     *                                                                                                        it (Versions::begin); fresh: the box on our page
+     * @param  array{egg?: bool, backup?: bool, older?: bool, fresh?: bool, agree?: bool, world?: 'along'|'fresh'|null}  $wish  world: what another extension wants for
+     *                                                                                                        it (Versions::begin); fresh: the box on our page;
+     *                                                                                                        agree: the yes to Mojang's licence, which only a person can give
      */
     public function change(Server $server, User $user, string $id, string $version, string $build, array $wish): Change
     {
@@ -58,16 +59,21 @@ final class Begin
         $found = $this->plan->change($server, $user, $software, $version, $build, $wish['egg'] ?? true, $wish['world'] ?? null);
         $to = $found['to'] + [
             'egg_id' => ($found['egg']['move'] ?? false) ? $found['egg']['id'] : null,
-            'image' => $found['java']['image'],
+            'image' => $found['java']['image'] ?? null,
             'variables' => $found['variables'],
         ];
-        $steps = $software->way === 'jar' ? ['fetch', 'check', 'stop', 'backup', 'swap', 'start', 'watch'] : ['stop', 'backup', 'swap', 'install', 'start', 'watch'];
+        throw_if($software->way === 'zip' && ! ($wish['agree'] ?? false), Refused::class, 'agree');
+        $steps = match ($software->way) {
+            'jar' => ['fetch', 'check', 'stop', 'backup', 'swap', 'start', 'watch'],
+            'zip' => ['fetch', 'check', 'unpack', 'stop', 'backup', 'swap', 'start', 'watch'],
+            default => ['stop', 'backup', 'swap', 'install', 'start', 'watch'],
+        };
 
         // A new world only where the old one cannot come along whole, and only when asked for.
         $world = $found['world'] === 'apart' ? (($wish['fresh'] ?? false) ? 'fresh' : null) : $found['world'];
-        $data = ['jar' => $software->way === 'jar'];
+        $data = ['jar' => $software->way === 'jar'] + ($software->way === 'zip' ? ['zip' => true] : []);
         if ($world !== null) {
-            $data['world'] = ['action' => $world, 'name' => World::look(new ServerFiles($server))['name']] + ($world === 'fresh' ? [] : $found['extras']);
+            $data['world'] = ['action' => $world, 'name' => $found['world_name']] + ($world === 'fresh' ? [] : $found['extras']);
             array_splice($steps, array_search('swap', $steps, true), 0, 'world');
         }
 
@@ -82,9 +88,9 @@ final class Begin
         throw_if($files->in('/'.$last->folder().'/old') === [], Refused::class, 'nothing');
 
         $steps = ['stop', 'backup', 'swap', 'start', 'watch'];
-        $data = ['of' => $last->id];
+        $data = ['of' => $last->id] + (($last->data['zip'] ?? false) ? ['zip' => true] : []);
         if (in_array($found['world'], ['restore', 'carry', 'keep', 'fresh'], true)) {
-            $data['world'] = $found['world'] === 'restore' ? ['action' => 'restore', 'folders' => $found['folders']] : ['action' => $found['world'], 'name' => World::look($files)['name']] + ($found['world'] === 'fresh' ? [] : $found['extras']);
+            $data['world'] = $found['world'] === 'restore' ? ['action' => 'restore', 'folders' => $found['folders']] : ['action' => $found['world'], 'name' => $found['world_name']] + ($found['world'] === 'fresh' ? [] : $found['extras']);
             array_splice($steps, 2, 0, 'world');
         }
 
@@ -116,7 +122,7 @@ final class Begin
                 'kind' => $kind, 'status' => 'running',
                 'steps' => $steps = array_values(array_diff($steps, array_keys($without))), 'step' => $steps[0],
                 'from' => $plan['now'] + [
-                    'sha' => $plan['sha'], 'egg_id' => $server->egg_id, 'image' => $server->image, 'startup' => $server->startup,
+                    'sha' => $plan['sha'], 'program' => $plan['program'], 'egg_id' => $server->egg_id, 'image' => $server->image, 'startup' => $server->startup,
                     'variables' => ServerVariable::query()->where('server_id', $server->id)->with('variable')->get()
                         ->filter(fn (ServerVariable $v): bool => $v->variable !== null)
                         ->mapWithKeys(fn (ServerVariable $v): array => [$v->variable->env_variable => (string) $v->variable_value])->all(),

@@ -43,7 +43,7 @@ return [
         'runs_now' => 'actuel',
         'closed' => 'Pas encore activé pour ce serveur : :names. Demandez à votre hébergeur si vous en avez besoin.',
         'nothing' => 'L\'hébergeur de ce panel ne propose aucun logiciel pour ce serveur.',
-        'no_jar' => 'Ce serveur ne lance pas de fichier Java, il n\'y a donc rien à changer ici.',
+        'no_jar' => 'Ce serveur ne lance ni fichier Java ni serveur Bedrock, il n\'y a donc rien à changer ici.',
         'no_versions' => 'Il n\'y a aucune version à choisir.',
         'not_found' => 'Rien trouvé',
         'loading' => 'Chargement',
@@ -55,6 +55,10 @@ return [
         'old' => 'Les auteurs de :name sont injoignables. Cette liste date d\'une visite précédente (:when).',
         'look' => 'Continuer avec :name',
         'only_look' => 'Vous pouvez regarder ici, mais rien changer. Le propriétaire du serveur peut vous en donner le droit.',
+        'other' => 'Autre version',
+        'other_help' => 'Mojang ne cite ici que la plus récente. Pour une plus ancienne, saisissez ses quatre nombres, par exemple 1.26.10.4.',
+        'other_use' => 'Chercher',
+        'other_none' => 'Mojang n\'a pas de serveur portant ce numéro.',
     ],
     'channel' => [
         'beta' => 'bêta',
@@ -72,6 +76,7 @@ return [
         'mohist' => 'Mods Forge et plugins ensemble. Tous ne s\'entendent pas.',
         'velocity' => 'Un proxy : une seule adresse devant plusieurs serveurs.',
         'waterfall' => 'Un proxy plus ancien. Ses auteurs l\'ont arrêté et conseillent Velocity.',
+        'bedrock' => 'Le serveur Minecraft de Mojang pour téléphones, consoles et Windows.',
     ],
     'plan' => [
         'world' => 'Emplacement du monde',
@@ -97,6 +102,12 @@ return [
         'stays_off' => 'Il est éteint et le reste.',
         'cancel' => 'Annuler',
         'fabric' => 'Avant le changement, nous vérifions que ce fichier est bien celui de Fabric.',
+        'stays' => 'Reste tel quel',
+        'stays_bedrock' => 'Mondes, réglages, liste d\'autorisation, permissions et vos add-ons.',
+        'agree' => 'J\'accepte la licence de Minecraft et la politique de confidentialité.',
+        'agree_why' => 'Mojang le demande avant le téléchargement.',
+        'licence' => 'Lire la licence',
+        'privacy' => 'Lire la politique de confidentialité',
     ],
     'java' => [
         'fine' => 'Demande Java :needs ou plus récent. Ce serveur a Java :has.',
@@ -148,6 +159,7 @@ return [
         'install' => 'Lancer l\'installateur',
         'start' => 'Démarrer le serveur',
         'watch' => 'Attendre qu\'il tourne',
+        'unpack' => 'Décompresser les fichiers',
     ],
     'done' => [
         'world_carry' => 'Le monde d’avant est gardé dans le dossier :folder. Il occupe de la place : quand tout va bien, vous pouvez le supprimer dans Fichiers. Ensuite, revenir ne pourra plus le rendre.',
@@ -160,6 +172,7 @@ return [
         'slow' => ':name est en place, mais le serveur démarre encore. Regardez la console.',
         'worlds' => 'Si un monde ne s\'ouvre pas maintenant, restaurez une sauvegarde d\'avant le changement.',
         'console' => 'Ouvrir la console',
+        'address' => ':name est en place. Cette version doit connaître son adresse publique : indiquez-la dans server.properties à server-public-ip, sinon les joueurs risquent de ne pas pouvoir entrer.',
     ],
     'failed' => [
         'world' => 'Le monde n’a pas pu être copié. Vérifiez l’espace libre.',
@@ -178,10 +191,13 @@ return [
         'watch' => 'Le nœud n\'a pas répondu pendant un moment.',
         'stuck' => 'Attention : tout n\'a pas pu être remis en place. Les anciens fichiers sont dans le dossier :folder.',
         'other' => 'Quelque chose d\'inattendu s\'est produit. Le journal du panel en dit plus.',
+        'whole' => 'Si le monde manque ou est incomplet : le monde entier est dans le dossier :world. Redonnez-lui son ancien nom avant de démarrer le serveur.',
+        'played' => 'Ce qui a été joué entre-temps est gardé dans le dossier :world.',
         'title_stuck' => 'Le passage à :name s\'est arrêté à mi-chemin.',
         'rights' => 'Un droit nécessaire à ce changement a été retiré. Il a été arrêté avant tout échange de fichiers.',
         'title_unknown' => 'Le retour n\'a pas fonctionné. Le serveur est comme avant.',
         'title_stuck_unknown' => 'Le retour s\'est arrêté à mi-chemin.',
+        'unpack' => 'Les fichiers n\'ont pas pu être décompressés. Vérifiez qu\'il reste de la place.',
     ],
     'stops' => [
         'space' => 'Le disque de ce serveur n’a pas la place de copier le monde : jusqu’à :need sont nécessaires pendant la copie, :free sont libres. Supprimez des fichiers ou d’anciennes copies de mondes, ou demandez plus de place à votre hébergeur.',
@@ -200,6 +216,7 @@ return [
         'down' => 'Les auteurs de ce logiciel sont injoignables en ce moment. Réessayez dans une minute.',
         'unread' => 'Le fichier du serveur n\'a pas pu être lu. Le nœud est peut-être injoignable. Réessayez dans une minute.',
         'reading' => 'Le fichier du serveur est encore en cours de lecture. Réessayez dans un instant.',
+        'agree' => 'Mojang demande d\'accepter sa licence avant le téléchargement. Ouvrez Versions et acceptez-la.',
     ],
     'world' => [
         'space' => 'Le monde occupe :size. Pendant la copie, jusqu’à :need doivent être libres.',
@@ -210,6 +227,7 @@ return [
         'restore' => 'Le monde d’avant le changement revient. Celui joué depuis est gardé dans son propre dossier.',
         'fresh' => 'Commencer plutôt avec un nouveau monde',
         'fresh_about' => 'Les trois dossiers du monde sont gardés sous un autre nom.',
+        'unseen' => 'level-name dans server.properties ne permet pas de savoir quel monde est joué, aucune copie n’en est donc faite. Faites d’abord une sauvegarde.',
     ],
     'rights' => [
         'file_archive' => 'compresser et décompresser des fichiers',

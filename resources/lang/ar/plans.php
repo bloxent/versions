@@ -17,4 +17,5 @@ return [
     'experimental' => 'الإصدارات والبنى غير المكتملة',
     'experimental_help' => 'اللقطات والنسخ التجريبية وغيرها من البنى غير المعلّمة كمكتملة.',
     'closing.stays' => 'ما يعمل الآن يستمر في العمل، ولا يُعاد تغيير أي شيء.',
+    'software.bedrock' => 'Bedrock Dedicated Server',
 ];

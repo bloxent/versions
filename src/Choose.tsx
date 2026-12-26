@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Card, Label, Select, Spinner, Switch } from '@pterodactyl/sdk';
-import { api, type Offer, type PageData, type Wish } from './api';
+import { Button, Card, Input, Label, Select, Spinner, Switch } from '@pterodactyl/sdk';
+import { api, stopOf, type Offer, type PageData, type Wish } from './api';
 import { Trouble } from './Page';
 import { ago, day, listed, useWords } from './words';
 
@@ -114,6 +114,9 @@ function Pick({ software, server, data, onWish }: { software: Offer; server: str
     if (versions.data.versions.length === 0) return <p className='versions:mt-6'>{t('choose.no_versions')}</p>;
 
     const shown = versions.data.versions.filter((one) => snapshots || one.stable || one.id === theVersion);
+    // An older one of Bedrock, which Mojang does not list any more but still gives out.
+    if (theVersion && !shown.some((one) => one.id === theVersion)) shown.push({ id: theVersion, stable: true });
+    const missing = software.id === 'bedrock' && stopOf(builds.error) === 'gone';
     const old = versions.data.old_since ?? builds.data?.old_since;
 
     return (
@@ -137,7 +140,7 @@ function Pick({ software, server, data, onWish }: { software: Offer; server: str
                         }}
                     />
                 </div>
-                {!single && (
+                {!single && !missing && (
                     <div className='versions:min-w-0'>
                         <Label htmlFor='versions-build'>{t(software.id === 'fabric' ? 'choose.loader' : 'choose.build')}</Label>
                         <Select
@@ -155,6 +158,15 @@ function Pick({ software, server, data, onWish }: { software: Offer; server: str
                     </div>
                 )}
             </div>
+            {software.id === 'bedrock' && (
+                <Other
+                    missing={missing}
+                    onPick={(value) => {
+                        setVersion(value);
+                        setBuild(null);
+                    }}
+                />
+            )}
             {data.snapshots && versions.data.versions.some((one) => !one.stable) && (
                 <div className='versions:mt-4'>
                     <Switch checked={snapshots} onChange={setSnapshots} label={t('choose.snapshots')} controlPosition='start' />
@@ -162,7 +174,7 @@ function Pick({ software, server, data, onWish }: { software: Offer; server: str
             )}
             {!data.experimental && <p className='versions-finished versions:mt-4 versions:text-sm versions:text-muted-foreground'>{t('unfinished_off')}</p>}
             {list?.length === 0 && <p className='versions-nobuild versions:mt-4 versions:text-sm versions:text-muted-foreground'>{t('choose.no_builds')}</p>}
-            {builds.error ? (
+            {builds.error && !missing ? (
                 <div className='versions:mt-4'>
                     <Trouble text={problem(builds.error)} again={() => void builds.refetch()} />
                 </div>
@@ -190,5 +202,44 @@ function Pick({ software, server, data, onWish }: { software: Offer; server: str
                 </Button>
             </div>
         </div>
+    );
+}
+
+/** Mojang lists the newest release and the newest preview only. Every other one is found by its number. */
+function Other({ missing, onPick }: { missing: boolean; onPick: (version: string) => void }) {
+    const { t } = useWords();
+    const [text, setText] = useState('');
+    const number = text.trim();
+    const whole = /^\d{1,3}(\.\d{1,4}){3}$/.test(number);
+    return (
+        <form
+            className='versions-other versions:mt-4'
+            onSubmit={(event) => {
+                event.preventDefault();
+                if (whole) onPick(number);
+            }}
+        >
+            <Label htmlFor='versions-other'>{t('choose.other')}</Label>
+            <div className='versions:flex versions:gap-2 versions:sm:max-w-sm'>
+                <Input
+                    id='versions-other'
+                    dir='ltr'
+                    inputMode='decimal'
+                    autoComplete='off'
+                    maxLength={20}
+                    value={text}
+                    aria-invalid={missing}
+                    aria-describedby='versions-other-help'
+                    className='versions:min-w-0 versions:flex-1 versions:rtl:text-right'
+                    onChange={(event) => setText(event.target.value)}
+                />
+                <Button type='submit' isSecondary className='versions:min-h-10 versions:shrink-0' disabled={!whole}>
+                    {t('choose.other_use')}
+                </Button>
+            </div>
+            <p id='versions-other-help' role={missing ? 'alert' : undefined} className={missing ? 'versions-problem versions:mt-1.5 versions:text-sm' : 'versions:mt-1.5 versions:text-sm versions:text-muted-foreground'}>
+                {t(missing ? 'choose.other_none' : 'choose.other_help')}
+            </p>
+        </form>
     );
 }

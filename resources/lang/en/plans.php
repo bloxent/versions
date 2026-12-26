@@ -17,4 +17,5 @@ return [
     'experimental' => 'Unfinished versions and builds',
     'experimental_help' => 'Snapshots, betas and other builds that are not marked as finished.',
     'closing.stays' => 'What runs now keeps running, and nothing is changed back.',
+    'software.bedrock' => 'Bedrock Dedicated Server',
 ];

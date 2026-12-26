@@ -8,7 +8,7 @@ Made by [Zrzur](https://zrzur.com), part of [Byteprint](https://github.com/bytep
 
 ## What you get
 
-A page "Versions" on every server that starts Java:
+A page "Versions" on every Minecraft server, whether it starts Java or the Bedrock Dedicated Server:
 
 - **What runs now**, read from the server file itself and not from what somebody once typed.
 - **Paper, Purpur, Folia, Vanilla, Fabric, Mohist, Velocity and Waterfall** with one sentence each on what they are for. Versions with the newest
@@ -20,6 +20,18 @@ A page "Versions" on every server that starts Java:
 - **Back to the version before.** The old files, the start command, the image and the variables are kept until the next change. If a step fails,
   everything is put back by itself.
 - **A history**: what, when, by whom. It is in the activity log of the server too.
+
+### Bedrock Dedicated Server
+
+- **What runs now**, told by the world itself, and any other release: the newest one and the preview from Mojang's list, and every older one by its number,
+  for example 1.26.10.4. Mojang lists no older ones but still gives them out.
+- **Everything of yours stays**: worlds, `server.properties`, `allowlist.json`, `permissions.json`, your behaviour and resource packs and the modules you have allowed
+  for scripts. Only what Mojang's release brings is exchanged.
+- **The world is copied first** when the release is another one, because the server writes its number into every world it opens. Going back brings the old
+  program and that world together. The one played since is kept beside it.
+- **Players find the server**: releases since Bedrock's change of network protocol have to be told their public address, or they hand out the inner one of the container.
+  Versions writes it into `server.properties` when the panel knows it as a number, and says so when it does not.
+- **Mojang's licence** is asked for in the summary, because Mojang asks for it before the download. Only a person can agree to it.
 
 ### Quilt, NeoForge and Forge
 
@@ -42,6 +54,16 @@ The page reads what runs from the server file. Pick the software, then the versi
 Before anything happens you see the Java it needs, what happens to worlds and add-ons, and you can ask for a backup first.
 
 ![Summary of the change to a newer Paper with worlds, add-ons and a backup switch](art/summary.webp)
+
+### Another version for a Bedrock server
+
+The newest release and the preview are in the list. For an older one enter its number.
+
+![The Versions page of a Bedrock server with the field for another version](art/bedrock.webp)
+
+The summary says what stays, what happens to the world and asks for the licence.
+
+![Summary of the change to a newer Bedrock server](art/bedrock-summary.webp)
 
 ### Watch the change
 
@@ -92,7 +114,7 @@ You need Pterodactyl v2 and [byp](https://github.com/byteprinthq/byteprint). Wit
 
 ## With Plans
 
-With the extension [Plans](https://github.com/byteprinthq/plans) the owner of the panel decides per game and egg where this page is open, which software may be chosen, and whether snapshots, betas and other unfinished builds are offered. This comes on top of the settings below and of the list on the egg: both have to allow it. What runs stays, and the way back is never refused. `tests/plans.php` tries this with a stand-in.
+With the extension [Plans](https://github.com/byteprinthq/plans) the owner of the panel decides per game and egg where this page is open, which software may be chosen, and whether snapshots, betas and other unfinished builds are offered. Somebody who has saved a list of software there before 1.2.0 ticks Bedrock Dedicated Server once. This comes on top of the settings below and of the list on the egg: both have to allow it. What runs stays, and the way back is never refused. `tests/plans.php` tries this with a stand-in.
 
 ## With other extensions
 
@@ -104,8 +126,8 @@ Admin, Extensions, Versions:
 
 | Setting | At the start | |
 | --- | --- | --- |
-| Software | all | What people can choose |
-| Oldest Minecraft version | empty | Older ones are not offered |
+| Software | all | What people can choose. If you have saved this list before 1.2.0, tick Bedrock Dedicated Server once |
+| Oldest Minecraft version | empty | Older ones are not offered. Does not count for proxies and Bedrock |
 | Snapshots | on | Can be shown on request, never offered first |
 | Backup is switched on at the start | on | People can switch it off for one change |
 | Keep the lists for (hours) | 6 | 1 to 168. If a source does not answer, the last list stays in use and the page says how old it is |
@@ -132,14 +154,14 @@ the startup when variables or the egg change; reinstall for Quilt, NeoForge and 
 The panel asks these for their lists. They see the address of your panel and `Byteprint-Versions/1.0`, nothing about servers or people:
 
 `fill.papermc.io`, `api.purpurmc.org`, `meta.fabricmc.net`, `meta.quiltmc.org`, `piston-meta.mojang.com`, `files.minecraftforge.net`,
-`maven.neoforged.net`, `api.mohistmc.com`, `maven.fabricmc.net`
+`maven.neoforged.net`, `api.mohistmc.com`, `maven.fabricmc.net`, `net-secondary.web.minecraft-services.net` (the address behind Mojang's own download page), `www.minecraft.net`
 
 The node downloads the file from `fill-data.papermc.io`, `api.purpurmc.org`, `piston-data.mojang.com`, `launcher.mojang.com` or `mohistmc.com`. The small starter of
-Fabric is fetched by the panel from `meta.fabricmc.net`. Browsers of visitors ask none of these. No server file is ever taken from us.
+Fabric is fetched by the panel from `meta.fabricmc.net`, and the Bedrock server from `www.minecraft.net`, because Mojang's site does not answer the node. Browsers of visitors ask none of these. No server file is ever taken from us.
 
 ## Good to know
 
-- **Mojang's licence is never accepted for anybody.** If a server has not accepted it, Versions does not start it. You start it in the console, where the panel asks.
+- **Mojang's licence is never accepted for anybody.** If a Java server has not accepted it, Versions does not start it. You start it in the console, where the panel asks.
 - **Checked files.** Paper, Folia, Velocity, Waterfall and Mohist publish SHA-256, Mojang SHA-1, Purpur only MD5. Fabric publishes no sum for the file
   a server gets. It does publish one (SHA-256) for the same starter without a version, so the two are compared file by file: only the one that names the
   version may be added. After the download every jar is read back from the node and has to be the software and version you asked for.
@@ -166,9 +188,16 @@ Fabric is fetched by the panel from `meta.fabricmc.net`. Browsers of visitors as
 - The page cannot tell Paper from Purpur when the file is older than Minecraft 1.18; it says Paper.
 - Waterfall is no longer developed. It is there for those who still run it.
 - Old Forge, NeoForge and Mohist (1.17 to 1.20.4) are given Java 21 at most, if the egg has an image for it.
-- Not included: Bedrock, because Mojang has no list of its versions for programs, and Geyser, which is a plugin for most people.
+- **Bedrock: how the file is checked.** Mojang publishes no sum on its page. Its storage tells an MD5 and the size with every file, over HTTPS; both have to be right. The panel
+  then looks through the archive before the node gets it: no path that leads elsewhere, no links, and the parts every release has.
+- **Bedrock takes space**: a release is about 100 MB packed and 340 MB unpacked, and the one before is kept for the way back. The panel holds the packed file for a moment.
+- **Bedrock: files you have changed in Mojang's own folders** (`definitions`, the vanilla packs, `packetlimitconfig.json`, `profanity_filter.wlist`) come from the new release. Yours are in
+  `.versions/<number>/old`, and going back brings them. In `config/default/permissions.json` modules you have added are carried over; your other files in `config/default` stay.
+- **Bedrock: add-ons with test functions** (Beta APIs) are made for one release. After a change the console may say that a module is missing; then the add-on needs a newer version too.
+- **Bedrock previews** are found by the same page. A reinstall by the egg would not find them, so the egg is not told that number.
+- Geyser, for Bedrock players on a Java server, is set up by [Market](https://github.com/byteprinthq/market).
 - Old files are in the folder `.versions` of the server and count towards its disk space. One way back is kept, not more.
-- If you have switched off remote downloads on a node (`api.disable_remote_download`), only Fabric can be fetched there.
+- If you have switched off remote downloads on a node (`api.disable_remote_download`), only Fabric and Bedrock can be fetched there.
 - The panel's own activity page shows its sentences only in English. For any other language it needs the extension [Languages](https://github.com/byteprinthq/languages); the pages of this extension do not.
 
 ## Remove it

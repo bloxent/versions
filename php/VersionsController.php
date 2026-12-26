@@ -29,7 +29,7 @@ final class VersionsController
         return new JsonResponse([
             'can_change' => $request->user()->can('ext.versions.change', $server),
             // Without a start command that runs a jar there is nothing to swap, except where the egg brings its own installer.
-            'fits' => $eggs->jar($server->startup, $server->egg, $server) !== null || Software::find($eggs->installs($server->egg))?->way === 'egg',
+            'fits' => $eggs->jar($server->startup, $server->egg, $server) !== null || Bedrock::is($server) || Software::find($eggs->installs($server->egg))?->way === 'egg',
             'software' => array_map(fn (string $id): array => [
                 'id' => $id, 'name' => Software::find($id)->name, 'kind' => Software::find($id)->kind,
                 'reachable' => $eggs->fits($server->egg, $server->startup, Software::find($id)) || $eggs->forSoftware(Software::find($id), $server->egg) !== null,
@@ -53,7 +53,7 @@ final class VersionsController
             $now = $running->known($server) ?? ['state' => 'reading', 'jar' => null] + Jar::is(null);
             $java = Minecraft::javaOf($server->image, (string) (array_search($server->image, (array) $server->egg->docker_images, true) ?: ''));
 
-            return array_diff_key($now, ['sha' => 0]) + ['java' => $java];
+            return array_diff_key($now, ['sha' => 0, 'program' => 0]) + ['java' => $java];
         });
     }
 
@@ -121,7 +121,7 @@ final class VersionsController
     {
         $this->may($request, $server, 'change');
         $input = $this->input($request);
-        $wish = $request->validate(['backup' => 'boolean', 'older' => 'boolean', 'fresh' => 'boolean']);
+        $wish = $request->validate(['backup' => 'boolean', 'older' => 'boolean', 'fresh' => 'boolean', 'agree' => 'boolean']);
 
         return $this->answer(fn (): array => ['running' => $this->begin->change($server, $request->user(), $input['software'], $input['version'], $input['build'], $wish + ['egg' => $input['egg'] ?? true])->shown()]);
     }
@@ -130,7 +130,7 @@ final class VersionsController
     {
         $this->may($request, $server, 'change');
 
-        return $this->answer(fn (): array => array_diff_key($plan->back($server, $request->user(), Change::undoable($server) ?? throw new Refused('nothing')), ['sha' => 0, 'needs' => 0, 'folders' => 0, 'extras' => 0]));
+        return $this->answer(fn (): array => array_diff_key($plan->back($server, $request->user(), Change::undoable($server) ?? throw new Refused('nothing')), ['sha' => 0, 'program' => 0, 'world_name' => 0, 'needs' => 0, 'folders' => 0, 'extras' => 0]));
     }
 
     public function back(Request $request, Server $server): JsonResponse

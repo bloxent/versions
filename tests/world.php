@@ -3,9 +3,9 @@
 // With real files on the node; nothing is downloaded or started. Usage, inside a panel: php world.php <name of a server that is off>
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Cache, Queue};
+use Illuminate\Support\Facades\{Cache, Http, Queue};
 use Pterodactyl\Models\{Server, User};
-use Versions\{Change, Running, ServerFiles, Steps};
+use Versions\{Change, Kept, Running, ServerFiles, Steps, Work};
 
 require '/app/vendor/autoload.php';
 $app = require '/app/bootstrap/app.php';
@@ -250,6 +250,107 @@ try {
     $broken->save();
     $is('ended there', 'cancelled', $broken->status);
     $is('the world is the old one again, nothing else is left', [$before, ['world']], [$tree('world'), $root()]);
+
+    // From here on the node can be away, and the server seem to run, at the moment a test wants. All else still goes to the real node.
+    $node = new class { public bool $away = false; public ?string $state = null; public array $power = []; public ?Closure $on = null; };
+    Http::fake(function ($request) use ($node, $server) {
+        $path = (string) parse_url($request->url(), PHP_URL_PATH);
+        if (! str_contains($path, "/api/servers/$server->uuid")) { return null; }
+        if ($node->away) { return Http::response('', 502); }
+        $node->on === null || ($node->on)(basename($path), $request);
+        if ($node->away) { return Http::response('', 502); }
+        if (basename($path) === 'power') {
+            $node->power[] = $request['action'];
+            if ($request['action'] === 'stop') { $node->state = 'offline'; }
+
+            return Http::response('', 204);
+        }
+
+        return $node->state !== null && basename($path) === $server->uuid ? Http::response(['state' => $node->state, 'is_suspended' => false]) : null;
+    });
+    $half = function (array $data = [], array $steps = ['world', 'swap']) use ($server, $admin, &$made, $clear, $write, $paper, $node): Change {
+        $node->away = false; $node->state = $node->on = null; $node->power = [];
+        $clear();
+        $write($paper);
+
+        return $made[] = Change::query()->create(['server_id' => $server->id, 'user_id' => $admin->id, 'user_name' => $admin->username, 'kind' => 'change', 'status' => 'running', 'steps' => $steps, 'step' => $steps[0],
+            'from' => ['software' => 'paper', 'name' => 'Paper', 'jar' => 'none.jar', 'egg_id' => $server->egg_id, 'image' => $server->image, 'startup' => $server->startup, 'variables' => []],
+            'to' => ['software' => 'fabric', 'name' => 'Fabric', 'version' => '26.4.1'], 'data' => $data + ['world' => ['action' => 'carry', 'name' => 'world'], 'was_running' => false, 'needs' => []]]);
+    };
+    $run = function (Change $change, int $times) use ($app): void {
+        for ($i = 0; $i < $times && $change->status === 'running'; $i++) { $app->make(Steps::class)->run($change); $change->save(); }
+    };
+    $archives = fn (): array => array_values(array_filter(array_keys($files->in('/')), fn (string|int $n): bool => str_starts_with((string) $n, 'archive')));
+
+    // The node goes away when the world already has its other name.
+    $gone = $half();
+    $node->on = function (string $what) use ($node): void { if ($what === 'decompress') { $node->away = true; } };
+    $run($gone, 12);
+    $is('while the node is away it is not said to be over', ['running', ['failed', 'world'], false], [$gone->status, $gone->data['undo'] ?? null, $gone->shown()['cancel']]);
+    $node->away = false;
+    $run($gone, 2);
+    $is('then the world is back, and only then it is said', ['failed', 'world', null, $before, ['world'], []], [$gone->status, $gone->note, $gone->shown()['whole'], $tree('world'), $root(), $archives()]);
+
+    $lost = $half();
+    $node->on = function (string $what) use ($node): void { if ($what === 'decompress') { $node->away = true; } };
+    $run($lost, 40);
+    $is('a node that stays away: it is said where the world is', ['failed', 'stuck', "world_before_$lost->id"], [$lost->status, $lost->note, $lost->shown()['whole']]);
+    $is('also to other extensions', true, str_contains((string) Versions\Versions::look($server, $lost->id)['reason'], "world_before_$lost->id"));
+    $node->away = false;
+    $is('and is told to be needed', [["world_before_$lost->id", true]], array_map(fn (array $k): array => [$k['name'], $k['needed']], (new Kept($server))->all()));
+    $is('its packed world could not be taken away', [$lost->data['archive']], $archives());
+    $is('and it is there', $moved($before, "world_before_$lost->id"), $tree("world_before_$lost->id"));
+
+    // A worker that was killed three times at it: what it had moved goes back all the same.
+    $dead = $half();
+    $files->move('world', "world_before_$dead->id");
+    $dead->data = ['shifted' => [['world', "world_before_$dead->id"]]] + $dead->data;
+    $dead->save();
+    Cache::put("versions:tried:$dead->id:world", 3, 600);
+    (new Work($dead->id, $dead->tick))->handle($app->make(Steps::class));
+    $dead->refresh();
+    $is('put back after killed workers', ['failed', 'world', $before, ['world']], [$dead->status, $dead->note, $tree('world'), $root()]);
+    $is('and what the stuck one had left packed went with it', [], $archives());
+
+    // Somebody starts the server while the world is packed: it keeps its name, and the server its peace.
+    $early = $half();
+    $node->on = function (string $what) use ($node): void { if ($what === 'compress') { $node->state = 'running'; } };
+    $run($early, 3);
+    $is('started while packing', ['failed', 'started', $before, ['world'], [], []], [$early->status, $early->note, $tree('world'), $root(), $archives(), $node->power]);
+
+    // Or while the copy is unpacked: it is stopped before anything goes back, what it played on is kept, and it runs again.
+    $late = $half();
+    $node->on = function (string $what) use ($node): void { if ($what === 'decompress') { $node->state = 'running'; } };
+    $run($late, 1);
+    $is('nothing goes back under a running server', ['running', ['stop'], true], [$late->status, $node->power, $files->has("world_before_$late->id")]);
+    $run($late, 3);
+    $is('started while unpacking', ['failed', 'started', $before, ['world', "world_after_$late->id"], ['stop', 'start'], "world_after_$late->id"], [$late->status, $late->note, $tree('world'), $root(), $node->power, $late->shown()['played']]);
+
+    // Started and stopped again between two looks: the world itself says that somebody has played in it.
+    $between = $half();
+    $run($between, 1);
+    sleep(4);
+    $files->write('world/level.dat', 'played');
+    $between->cancel = true;
+    $run($between, 1);
+    $is('what was played in the copy is not deleted', ['cancelled', $before, 'played', "world_after_$between->id"], [$between->status, $tree('world'), $files->text("world_after_$between->id/level.dat"), $between->shown()['played']]);
+
+    // Broken off after every single move on the way back: what is back already is not taken for something new.
+    $files->write('none.jar', 'old');
+    $torn = $half(['world' => null, 'jar' => false, 'installing' => time()], ['swap', 'install']);
+    $torn->to = ['software' => 'quilt'] + $torn->to;
+    $files->write('libraries/org/own.jar', 'paper');
+    $run($torn, 1);
+    $files->write('none.jar', 'new');
+    $files->write('libraries/org/new.jar', 'new');
+    $cut = false;
+    $node->on = function (string $what) use ($node, &$cut): void { if ($cut) { $node->away = true; } $cut = $cut || $what === 'rename'; };
+    $app->make(Steps::class)->giveUp($torn, 'failed', 'install');
+    for ($i = 0; $i < 15 && $torn->status === 'running'; $i++) { $cut = $node->away = false; $run($torn, 1); }
+    $cut = $node->away = false;
+    $node->on = null;
+    $is('whole after many tries', ['install', 'failed', 'install', 'old', 'paper', false], [$torn->step, $torn->status, $torn->note, $files->text('none.jar'), $files->text('libraries/org/own.jar'), $files->has('libraries/org/new.jar')]);
+    $files->remove('none.jar', 'libraries');
 } finally {
     rescue($clear, report: false);
     foreach (array_filter($made) as $one) { $one->delete(); }

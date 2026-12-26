@@ -14,22 +14,28 @@ final readonly class Kept
 
     private ?string $world;
 
+    /** Bedrock has its worlds in a folder of their own. */
+    private string $folder;
+
     public function __construct(private Server $server)
     {
         $this->files = new ServerFiles($server);
-        $this->world = World::name($this->files);
+        $this->folder = Bedrock::is($server) ? Bedrock::WORLDS.'/' : '';
+        $this->world = $this->folder === '' ? World::name($this->files) : Bedrock::world($this->files);
     }
 
     /** @return list<array{name: string, why: 'before'|'after', size: int|null, needed: bool}> needed: the way back brings it */
     public function all(): array
     {
-        $names = array_values(array_filter(array_map(strval(...), array_keys($this->files->in('/'))), fn (string $name): bool => $this->why($name) !== null));
+        $names = array_values(array_filter(array_map(fn (string|int $name): string => $this->folder.$name, array_keys($this->files->in('/'.rtrim($this->folder, '/')))), fn (string $name): bool => $this->why($name) !== null));
         usort($names, fn (string $a, string $b): int => $this->number($b) <=> $this->number($a) ?: strcmp($a, $b));
-        $last = Change::undoable($this->server);
+        // The way back takes what the last change has put aside. And what one that stopped halfway has put aside may be the only whole world.
+        $needed = array_merge(...array_map(fn (?Change $change): array => array_column($change->data['shifted'] ?? [], 1),
+            [Change::undoable($this->server), ...Change::query()->where('server_id', $this->server->id)->where('note', 'stuck')->get()]));
         $until = microtime(true) + 15;
 
         return array_map(fn (string $name): array => [
-            'name' => $name, 'why' => $this->why($name), 'size' => $this->size($name, $until), 'needed' => $last !== null && $this->number($name) === $last->id && $this->why($name) === 'before',
+            'name' => $name, 'why' => $this->why($name), 'size' => $this->size($name, $until), 'needed' => in_array($name, $needed, true),
         ], $names);
     }
 

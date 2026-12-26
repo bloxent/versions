@@ -17,4 +17,5 @@ return [
     'experimental' => 'Versiones y compilaciones sin terminar',
     'experimental_help' => 'Snapshots, betas y otras compilaciones no marcadas como terminadas.',
     'closing.stays' => 'Lo que funciona sigue funcionando y no se revierte nada.',
+    'software.bedrock' => 'Bedrock Dedicated Server',
 ];

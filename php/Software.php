@@ -8,9 +8,9 @@ namespace Versions;
 final class Software
 {
     /**
-     * kind:   "game" is a server with worlds, "proxy" stands in front of several.
+     * kind:   "game" is a server with worlds, "proxy" stands in front of several, "bedrock" is the other Minecraft, which shares nothing with Java.
      * loads:  the folders it loads add-ons from.
-     * way:    "jar" is one file that is swapped. "egg" has an installer that runs code, so only the egg's own install script does it.
+     * way:    "jar" is one file that is swapped. "zip" is a whole folder of files that are swapped. "egg" has an installer that runs code, so only the egg's own install script does it.
      * eula:   asks for a yes to Mojang's licence on its first start.
      */
     private const array ALL = [
@@ -25,6 +25,8 @@ final class Software
         'mohist' => ['name' => 'Mohist', 'kind' => 'game', 'loads' => ['mods', 'plugins'], 'way' => 'jar', 'eula' => true],
         'velocity' => ['name' => 'Velocity', 'kind' => 'proxy', 'loads' => ['plugins'], 'way' => 'jar', 'eula' => false],
         'waterfall' => ['name' => 'Waterfall', 'kind' => 'proxy', 'loads' => ['plugins'], 'way' => 'jar', 'eula' => false],
+        // Mojang's licence is asked for before the download, not at the first start.
+        'bedrock' => ['name' => 'Bedrock Dedicated Server', 'kind' => 'bedrock', 'loads' => [], 'way' => 'zip', 'eula' => false],
     ];
 
     /** Add-ons made for one of a group usually work on the others of it. Purpur and Folia are built on Paper, Quilt on Fabric. */
