@@ -10,4 +10,10 @@ return [
             'kept' => 'Aufgehobene Welt :name gelöscht',
         ],
     ],
+    'admin' => [
+        'versions' => [
+            'own' => 'Server-Software :name gespeichert',
+            'own-gone' => 'Server-Software :name gelöscht',
+        ],
+    ],
 ];

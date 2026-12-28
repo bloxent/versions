@@ -78,9 +78,27 @@ final class Jar
             return self::is('velocity', strtok($made, ' ') ?: null, self::match('/-b(\d+)\)/', $made));
         }
         if (str_starts_with($main, 'net.md_5.bungee')) {
-            $waterfall = str_contains($made, 'Waterfall');
+            // BungeeCord has no versions, only builds. Which one this is, its sum says (Running::learn).
+            return str_contains($made, 'Waterfall') ? self::is('waterfall', self::match('/:(\d+\.\d+(?:\.\d+)?)-R/', $made), self::match('/:(\d+)$/', $made)) : self::is('bungeecord', $build = self::match('/:(\d+)$/', $made), $build);
+        }
+        if ($main === 'org.powernukkitx.JarStart') {
+            return self::is('powernukkitx', $version = self::match('/^(\d+(?:\.\d+)+)/', $made), $version);
+        }
+        if (str_starts_with($main, 'org.spongepowered.')) {
+            return str_contains($manifest, 'SpongeVanilla') ? self::is('sponge', self::match('/^(.+?)-\d+\.\d+\.\d+/', $made), $made) : self::is(null, null, null, 'Sponge');
+        }
+        if (str_starts_with($main, 'io.izzel.arclight.')) {
+            preg_match('/^arclight-(\d+(?:\.\d+)+)-(.+)$/', $made, $parts);
+            $loader = match (true) {
+                $file('io/izzel/arclight/boot/neoforge/application/Main_Neoforge.class') !== null => 'arclight',
+                $file('io/izzel/arclight/boot/fabric/application/Main_Fabric.class') !== null => 'arclightfabric',
+                default => 'arclightforge',
+            };
 
-            return self::is($waterfall ? 'waterfall' : null, self::match('/:(\d+\.\d+(?:\.\d+)?)-R/', $made), self::match('/:(\d+)$/', $made), $waterfall ? null : 'BungeeCord');
+            return self::is($loader, $parts[1] ?? null, $parts[2] ?? null);
+        }
+        if (preg_match('/^Implementation-Title: Youer\r?$/m', $manifest)) {
+            return self::is('youer', self::match('/^([\d.]+)-/', $made));
         }
         if (str_starts_with($main, 'com.mohistmc.')) {
             return self::is('mohist', self::match('/^Git-Branch: ([\d.]+)/m', $manifest));

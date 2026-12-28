@@ -11,8 +11,19 @@ Made by [Zrzur](https://zrzur.com), part of [Byteprint](https://github.com/bytep
 A page "Versions" on every Minecraft server, whether it starts Java or the Bedrock Dedicated Server:
 
 - **What runs now**, read from the server file itself and not from what somebody once typed.
-- **Paper, Purpur, Folia, Vanilla, Fabric, Mohist, Velocity and Waterfall** with one sentence each on what they are for. Versions with the newest
-  finished one first, unfinished ones and snapshots only when you ask, then the build and what is new in it.
+- **More than twenty kinds of software** with one sentence each on what they are for: Paper, Purpur, Folia, Pufferfish, Leaves, Spigot, Vanilla, Fabric, Quilt,
+  NeoForge, Forge, Sponge, the hybrids Mohist, Youer and Arclight, the proxies Velocity, Waterfall and BungeeCord, and for Bedrock Mojang's own server, PocketMine
+  and PowerNukkitX. Versions with the newest finished one first, unfinished versions and builds only when you ask, then the build and what is new in it.
+- **Which plugins and mods fit the new version**, by name, before you change: these fit, these have a newer file that fits, these have none, these nobody knows. One
+  switch brings the fitting ones along, another switches off those that have none. This needs the extension [Market](https://github.com/byteprinthq/market) from 1.3.0;
+  without it you see how many there are.
+- **Takes itself back when the server does not start.** With this switch on, the old files, the image and the plugins return by themselves and the page shows what the
+  console said. It never does so when a person has done something on the server in the meantime, when a file or a setting is another one than before, or when the world
+  was already played in.
+- **A clean start if you want one**: plugins and mods, or the settings in the main folder, are put into one folder first. Nothing is deleted, and going back brings them again.
+- **Another Java by hand**: any image of the egg, with a warning when it does not suit the version. It needs the right for the image.
+- **A line when a newer build is out**, and a mark in the menu from a small look once a day. Nothing is ever changed by it.
+- **Your own server software** (administrators): a name, and for every version an address, its SHA-256 and the Java it needs.
 - **A summary before anything happens**: the Java it needs and whether the image has it (if not, the server gets another image of its egg), what
   happens to worlds, plugins and mods, what a later reinstall would bring, a backup first if you like.
 - **The change itself**: the new file is downloaded and checked while the server still runs. Only then is it stopped, backed up, changed and started
@@ -33,10 +44,27 @@ A page "Versions" on every Minecraft server, whether it starts Java or the Bedro
   Versions writes it into `server.properties` when the panel knows it as a number, and says so when it does not.
 - **Mojang's licence** is asked for in the summary, because Mojang asks for it before the download. Only a person can agree to it.
 
-### Quilt, NeoForge and Forge
+### PocketMine and PowerNukkitX
+
+- **PocketMine-MP** is offered on servers whose egg starts `PocketMine-MP.phar`. The file is exchanged, its PHP and everything else stay.
+- **PowerNukkitX** runs with Java, so a Java server can become a server for phones and consoles. The owner has to tick it first, because nobody with the Minecraft for
+  Java can join it. World, plugins, settings and player lists of before are put aside and a new world begins; going back brings all of them. On its first start it asks in
+  the console for a language and for a yes to its licence. Versions does not answer for you.
+- A Java server cannot become Mojang's own Bedrock server here, because that needs another egg and another image. Create a new server for it.
+
+### Where the files come from, and what is checked
+
+Always from the people who make the software: their own servers, or their releases on GitHub. The checksum they publish is compared with what arrived on the node.
+Two are different. **Pufferfish** publishes no checksum, so only the size and what the file says about itself can be looked at, and the summary says so. **Arclight** and
+**BungeeCord** are offered only in releases that have a checksum. Not offered at all: Magma (its loader fetches the real server by itself, without a checksum), and
+Leaf and Canvas, whose download service did not answer when this was made.
+
+### Spigot, Quilt, NeoForge and Forge
 
 These have an installer that runs code. Versions never runs it in the panel. It sets the version in the variables of an egg and lets the egg's own
-install script do the work in its container, as a reinstall does. For that the server needs an egg with the installer: Forge comes with the panel, those for
+install script do the work in its container, as a reinstall does. Nobody may hand on a finished Spigot, so its script builds it there from the official BuildTools; that takes
+some minutes and much memory: 2 GB were too little for 1.21.10 when we tried it. A version the script brings no Java for is refused before anything is touched. When a script ends without a server file, everything is put back. For that the server needs an egg with the installer: Forge comes with the panel, those for
+[Spigot](https://github.com/pterodactyl/game-eggs/tree/main/minecraft/java/spigot),
 [NeoForge](https://github.com/pterodactyl/game-eggs/tree/main/minecraft/java/neoforge) and
 [Quilt](https://github.com/pterodactyl/game-eggs/tree/main/minecraft/java/quilt) are in the collection of Pterodactyl. What happens to other files is
 decided by that script; the ones named here leave them.
@@ -53,7 +81,31 @@ The page reads what runs from the server file. Pick the software, then the versi
 
 Before anything happens you see the Java it needs, what happens to worlds and add-ons, and you can ask for a backup first.
 
-![Summary of the change to a newer Paper with worlds, add-ons and a backup switch](art/summary.webp)
+![Summary of a change to an older version, with what happens to worlds and settings and the box to tick](art/summary.webp)
+
+### Which plugins and mods fit
+
+Every one by name: it fits, a newer file fits, there is none yet, or nobody knows. One switch brings the fitting versions along.
+
+![Summary of the change to Paper 26.3 with four plugins, one of them with a newer version that fits](art/fits.webp)
+
+### Start clean, or with another Java
+
+Under "More choices" you put plugins, settings or the world aside first, or take another image of the egg.
+
+![The further choices of a change: image with Java and a clean start](art/more.webp)
+
+### Take it back by itself
+
+When the server does not start with the new version, the old one comes back and the page shows what the console said.
+
+![A change that took itself back because the server did not start](art/taken.webp)
+
+### Your own server software
+
+Administrators add a name, an address, its checksum and the Java it needs.
+
+![The admin page with own server software](art/own.webp)
 
 ### Another version for a Bedrock server
 
@@ -123,7 +175,7 @@ The queue worker and the scheduler of the panel have to run, as the panel itself
 
 ## With Plans
 
-With the extension [Plans](https://github.com/byteprinthq/plans) the owner of the panel decides per game and egg where this page is open, which software may be chosen, and whether snapshots, betas and other unfinished builds are offered. Somebody who has saved a list of software there before 1.2.0 ticks Bedrock Dedicated Server once. This comes on top of the settings below and of the list on the egg: both have to allow it. What runs stays, and the way back is never refused. `tests/plans.php` tries this with a stand-in.
+With the extension [Plans](https://github.com/byteprinthq/plans) the owner of the panel decides per game and egg where this page is open, which software may be chosen, and whether snapshots, betas and other unfinished builds are offered. Somebody who has saved a list of software there before 1.3.0 ticks the new ones once; your own software is one entry of that list. This comes on top of the settings below and of the list on the egg: both have to allow it. What runs stays, and the way back is never refused. `tests/plans.php` tries this with a stand-in.
 
 ## With other extensions
 
@@ -135,11 +187,14 @@ Admin, Extensions, Versions:
 
 | Setting | At the start | |
 | --- | --- | --- |
-| Software | all | What people can choose. If you have saved this list before 1.2.0, tick Bedrock Dedicated Server once |
+| Software | all but PowerNukkitX | What people can choose. If you have saved this list before 1.3.0, tick the new ones once |
 | Oldest Minecraft version | empty | Older ones are not offered. Does not count for proxies and Bedrock |
+| Look for newer builds once a day | on | A mark on the menu entry of servers with an older build. Reads our own table and the lists of the makers, asks no server |
 | Snapshots | on | Can be shown on request, never offered first |
 | Backup is switched on at the start | on | People can switch it off for one change |
 | Keep the lists for (hours) | 6 | 1 to 168. If a source does not answer, the last list stays in use and the page says how old it is |
+
+Admin, Versions holds the server software you add yourself. Only public addresses with https are taken, also after being sent on, and a file with another checksum is refused.
 
 On the page of every egg (Admin, Eggs) there are two more:
 
@@ -156,16 +211,18 @@ On the page of every egg (Admin, Eggs) there are two more:
 | `ext.versions.change` | Change and go back |
 
 Changing also needs the rights for what is touched: create, change and delete files; stop and start when the server runs; the image when it has to change;
-the startup when variables or the egg change; reinstall for Quilt, NeoForge and Forge; backups for a backup. The summary names what is missing.
+the startup when variables or the egg change; reinstall for Spigot, Quilt, NeoForge and Forge; backups for a backup. The summary names what is missing.
 
 ## What leaves your panel
 
 The panel asks these for their lists. They see the address of your panel and `Byteprint-Versions/1.0`, nothing about servers or people:
 
 `fill.papermc.io`, `api.purpurmc.org`, `meta.fabricmc.net`, `meta.quiltmc.org`, `piston-meta.mojang.com`, `files.minecraftforge.net`,
-`maven.neoforged.net`, `api.mohistmc.com`, `maven.fabricmc.net`, `net-secondary.web.minecraft-services.net` (the address behind Mojang's own download page), `www.minecraft.net`
+`maven.neoforged.net`, `api.mohistmc.com`, `maven.fabricmc.net`, `net-secondary.web.minecraft-services.net` (the address behind Mojang's own download page), `www.minecraft.net`, `ci.pufferfish.host`,
+`api.leavesmc.org`, `dl-api.spongepowered.org`, `hub.spigotmc.org`, `api.github.com` and `maven.minecraftforge.net`
 
-The node downloads the file from `fill-data.papermc.io`, `api.purpurmc.org`, `piston-data.mojang.com`, `launcher.mojang.com` or `mohistmc.com`. The small starter of
+The node downloads the file from `fill-data.papermc.io`, `api.purpurmc.org`, `piston-data.mojang.com`, `launcher.mojang.com`, `mohistmc.com`,
+`ci.pufferfish.host`, `api.leavesmc.org`, `repo.spongepowered.org`, GitHub, or the address an administrator entered for software of their own. The small starter of
 Fabric is fetched by the panel from `meta.fabricmc.net`, and the Bedrock server from `www.minecraft.net`, because Mojang's site does not answer the node. Browsers of visitors ask none of these. No server file is ever taken from us.
 
 ## Good to know

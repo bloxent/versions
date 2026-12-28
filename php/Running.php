@@ -38,6 +38,9 @@ final class Running
 
             return null;
         }
+        if (($own = Own::bySum((string) $found['sha'])) !== null) {
+            $found = $own + $found;
+        }
         if ($found['build'] === null) {
             $found['build'] = $this->build($server, $found, isset($root['version_history.json']) ? new ServerFiles($server) : null);
         }
@@ -54,13 +57,25 @@ final class Running
         }
         try {
             $jar = (string) $this->eggs->jar($server->startup, $server->egg, $server);
-            Cache::put($key, (new ServerFiles($server))->borrow($jar, self::read(...)), 30 * 86400);
+            Cache::put($key, $this->name((new ServerFiles($server))->borrow($jar, self::read(...)), $jar), 30 * 86400);
         } catch (Throwable $problem) {
             report($problem);
             Cache::put("$key:failed", true, 20);
         } finally {
             Cache::forget("$key:asked");
         }
+    }
+
+    /** Some files do not say which one they are. Their makers publish the sums. @param array<string, mixed> $found @return array<string, mixed> */
+    private function name(array $found, string $jar): array
+    {
+        $software = str_ends_with($jar, '.phar') ? 'pocketmine' : ($found['software'] === 'bungeecord' && $found['version'] === null ? 'bungeecord' : null);
+        if ($software === null) {
+            return $found;
+        }
+        [$version, $build] = rescue(fn (): ?array => app(Sources::class)->bySum($software, $found['sha']), null, false) ?? [null, null];
+
+        return Jar::is($software, $version, $build) + $found;
     }
 
     /** @return array{0: array<string, mixed>|null, 1: string, 2: array<string, mixed>} the answer when no jar has to be read for it, the place of the jar's facts, the files */

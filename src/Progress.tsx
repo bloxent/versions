@@ -24,7 +24,7 @@ export function Progress({ change, server, canChange, onChange }: { change: Chan
             <div className='versions:mt-5 versions:flex versions:flex-wrap versions:items-center versions:justify-between versions:gap-3'>
                 <p role='status' className='versions:flex versions:min-h-10 versions:items-center versions:gap-2 versions:text-sm versions:text-muted-foreground'>
                     {cancelling && <Spinner size='small' />}
-                    {cancelling ? t('progress.cancelling_text') : t('progress.leave', { user: change.by })}
+                    {cancelling ? t('progress.cancelling_text') : change.waits ? t('progress.waits') : t('progress.leave', { user: change.by })}
                 </p>
                 {canChange && change.cancel && !cancelling && (
                     <Button className='versions-cancel versions:min-h-10' isSecondary color='grey' onClick={() => cancel.mutate()}>

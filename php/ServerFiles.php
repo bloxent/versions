@@ -52,6 +52,12 @@ final class ServerFiles
         $this->files->putContent($path, $content);
     }
 
+    /** Any file of a moderate size, as it is. */
+    public function copy(string $from, string $to): void
+    {
+        $this->files->putContent($to, $this->files->getContent($from, 8_000_000));
+    }
+
     public function folder(string $path): void
     {
         $this->files->createDirectory(basename($path), dirname('/'.$path));

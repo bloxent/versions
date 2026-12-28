@@ -1,7 +1,8 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Checkbox, Dialog, Spinner, Switch, bytesToString } from '@pterodactyl/sdk';
-import { api, stopOf, type Plan, type Wish } from './api';
+import { api, stopOf, type FitAnswer, type Plan, type Wish } from './api';
+import { Fits, More } from './Fits';
 import { mark } from './mark';
 import { Trouble } from './Page';
 import { about, first, listed, named, useWords } from './words';
@@ -22,12 +23,18 @@ export function Summary({ wish, server, backup, onClose, onStarted }: Props) {
     const [older, setOlder] = useState(false);
     const [fresh, setFresh] = useState(false);
     const [agree, setAgree] = useState(false);
+    const [bring, setBring] = useState(true);
+    const [quiet, setQuiet] = useState(false);
+    const [guard, setGuard] = useState(true);
+    const [clean, setClean] = useState<string[]>([]);
+    const [image, setImage] = useState<string | null>(null);
     // On a phone the question may lie further down: a press on the button brings it up instead of staying dead.
     const licence = useRef<HTMLDivElement>(null);
     const ask = () => {
         licence.current?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         licence.current?.querySelector<HTMLElement>('[role=checkbox], input')?.focus({ preventScroll: true });
     };
+    const client = useQueryClient();
     const back = wish === 'back';
     const full = back ? wish : { ...wish, egg };
     const plan = useQuery({
@@ -43,13 +50,19 @@ export function Summary({ wish, server, backup, onClose, onStarted }: Props) {
     });
     const start = useMutation({
         mutationFn: () => {
-            const yes = { backup: saved && !!plan.data?.backup.possible, older, fresh: fresh && plan.data?.world === 'apart', agree: agree && !!plan.data?.agree };
-            return full === 'back' ? api.back(server, yes) : api.start(server, full, yes);
+            const yes = { backup: saved && !!plan.data?.backup.possible, older, fresh: fresh && !!plan.data?.world_name, agree: agree && !!plan.data?.agree };
+            if (full === 'back') return api.back(server, yes);
+            // The list of plugins and mods may have said that there is nothing to bring, or nobody who knows.
+            const fits = client.getQueryData<FitAnswer>(['versions', server, 'fits', full.software, full.version]);
+            const can = (state: string) => !clean.includes('addons') && !!fits?.may && fits.files.some((one) => one.state === state && !one.off);
+            return api.start(server, full, { ...yes, bring: bring && can('update'), quiet: quiet && can('none'), guard: guard && !!plan.data?.running, clean, image });
         },
         onSuccess: onStarted,
     });
     const data = plan.data;
-    const blocked = !!data && (data.stops.length > 0 || data.rights.length > 0);
+    // An image somebody has chosen by hand and a new world are answers to what stood in the way.
+    const stops = (data?.stops ?? []).filter((stop) => !(stop === 'java' && image !== null) && !(stop === 'space' && fresh));
+    const blocked = !!data && (stops.length > 0 || data.rights.length > 0);
     const title = data ? about(t, back ? 'back.title' : 'plan.title', data.to) : t('plan.looking');
 
     return (
@@ -65,7 +78,7 @@ export function Summary({ wish, server, backup, onClose, onStarted }: Props) {
                             <div role='alert' className='versions-stops versions:rounded-lg versions:border versions:border-destructive versions:px-4 versions:py-3'>
                                 <p className='versions:font-medium'>{t('plan.stopped')}</p>
                                 <ul className='versions:mt-1 versions:space-y-1 versions:text-sm'>
-                                    {data.stops.map((stop) => (
+                                    {stops.map((stop) => (
                                         <li key={stop}>{t(`stops.${stop}`, { java: data.java?.needs ?? '', size: data.size ? bytesToString(data.size) : '', need: bytesToString(data.space?.need ?? 0), free: bytesToString(data.space?.free ?? 0) })}</li>
                                     ))}
                                     {data.rights.length > 0 && <li>{t('plan.rights', { rights: listed(data.rights.map((right) => t(`rights.${right.replace('.', '_').replace('-', '_')}`)), locale) })}</li>}
@@ -89,7 +102,11 @@ export function Summary({ wish, server, backup, onClose, onStarted }: Props) {
                                     {data.egg.needed ? (
                                         t('plan.egg_needed', { name: data.egg.name })
                                     ) : (
-                                        <Switch checked={egg} onChange={setEgg} disabled={plan.isFetching} label={t('plan.egg_offer', { name: data.egg.name })} description={t('plan.egg_about')} controlPosition='end' />
+                                        <Switch checked={egg}
+                                            onChange={(on) => {
+                                                setEgg(on);
+                                                setImage(null);
+                                            }} disabled={plan.isFetching} label={t('plan.egg_offer', { name: data.egg.name })} description={t('plan.egg_about')} controlPosition='end' />
                                     )}
                                 </Fact>
                             )}
@@ -107,17 +124,30 @@ export function Summary({ wish, server, backup, onClose, onStarted }: Props) {
                                 </Fact>
                             )}
                             {data.unseen && <Fact name={t('plan.world')}>{t('world.unseen')}</Fact>}
+                            {data.other && <Fact name={t('plan.other')}>{t(data.to.software === 'powernukkitx' ? 'plan.other_bedrock' : 'plan.other_java')}</Fact>}
+                            {data.unsigned && !back && <Fact name={t('plan.unsigned')}>{t('plan.unsigned_text', { name: data.to.name ?? '' })}</Fact>}
+                            {data.to.software === 'spigot' && !back && <Fact name='Spigot'>{t('plan.spigot')}</Fact>}
                             {data.to.software === 'bedrock' && data.now.state !== 'none' && <Fact name={t('plan.stays')}>{t('plan.stays_bedrock')}</Fact>}
-                            {data.addons.length > 0 && (
+                            {!back && data.addons.length > 0 && (
                                 <Fact name={t('plan.addons')}>
-                                    {data.addons.map((one) => (
-                                        <p key={one.folder}>{t(`addons.${one.keep}`, { count: one.count, folder: one.folder, name: data.to.name ?? '' })}</p>
-                                    ))}
+                                    {clean.includes('addons') ? t('fits.aside') : <Fits server={server} wish={wish} plan={data} bring={bring} quiet={quiet} onBring={setBring} onQuiet={setQuiet} />}
                                 </Fact>
                             )}
+                            {back && (data.along || data.addons.length > 0) && (
+                                <Fact name={t('plan.addons')}>
+                                    {data.along ? t(`fits.go_${data.along}`) : data.addons.map((one) => <p key={one.folder}>{t(`addons.${one.keep}`, { count: one.count, folder: one.folder, name: data.to.name ?? '' })}</p>)}
+                                </Fact>
+                            )}
+                            {back && !!data.away && <Fact name={t('plan.away')}>{t('plan.away_back')}</Fact>}
                             <Fact name={t('plan.server')}>{t(data.running ? 'plan.restarts' : 'plan.stays_off')}</Fact>
                         </dl>
                         <Backup plan={data} saved={saved} onChange={setSaved} />
+                        {!back && data.running && (
+                            <Switch className='versions-guard' checked={guard} onChange={setGuard} label={t('guard.title')} description={t('guard.about')} controlPosition='end' />
+                        )}
+                        {!back && !plan.isFetching && ((data.images?.length ?? 0) > 1 || data.clean) && (
+                            <More plan={data} image={image} clean={clean} fresh={fresh} onImage={setImage} onClean={setClean} onFresh={setFresh} />
+                        )}
                         {data.worlds === 'older' && !blocked && (
                             <label className='versions-older versions:flex versions:min-h-10 versions:cursor-pointer versions:items-start versions:gap-3'>
                                 <Checkbox className='versions:mt-0.5' checked={older} onChange={setOlder} />

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Versions;
 
 use Illuminate\Support\Facades\DB;
+use Pterodactyl\Models\Egg;
 use Pterodactyl\Models\Server;
 use Pterodactyl\Models\ServerVariable;
 use Pterodactyl\Models\User;
@@ -48,7 +49,10 @@ final class Begin
     }
 
     /**
-     * @param  array{egg?: bool, backup?: bool, older?: bool, fresh?: bool, agree?: bool, world?: 'along'|'fresh'|null}  $wish  world: what another extension wants for
+     * bring: let Market bring the plugins and mods that have a fitting version. quiet: switch off those that have none. guard: take the change back by itself when the
+     * server does not start with it. clean: what is put aside before (Aside::KINDS). image: an image of the egg somebody has chosen in place of ours.
+     *
+     * @param  array{egg?: bool, backup?: bool, older?: bool, fresh?: bool, agree?: bool, world?: 'along'|'fresh'|null, bring?: bool, quiet?: bool, guard?: bool, clean?: list<string>, image?: string|null}  $wish  world: what another extension wants for
      *                                                                                                        it (Versions::begin); fresh: the box on our page;
      *                                                                                                        agree: the yes to Mojang's licence, which only a person can give
      */
@@ -69,15 +73,51 @@ final class Begin
             default => ['stop', 'backup', 'swap', 'install', 'start', 'watch'],
         };
 
-        // A new world only where the old one cannot come along whole, and only when asked for.
-        $world = $found['world'] === 'apart' ? (($wish['fresh'] ?? false) ? 'fresh' : null) : $found['world'];
+        // A new world only when asked for. Where the old one cannot come along whole, it stays as it is otherwise.
+        $world = ($wish['fresh'] ?? false) && $found['world_name'] !== null ? 'fresh' : ($found['world'] === 'apart' ? null : $found['world']);
+        if ($world === 'fresh') {
+            $found['worlds'] = 'fine';
+            $found['stops'] = array_values(array_diff($found['stops'], ['space']));
+        }
         $data = ['jar' => $software->way === 'jar'] + ($software->way === 'zip' ? ['zip' => true] : []);
+        if ($found['running'] && ($wish['guard'] ?? false)) {
+            $data['guard'] = true;
+        }
+        if (($wish['image'] ?? null) !== null && $wish['image'] !== $server->image) {
+            $to['image'] = $this->image($server, $user, $to['egg_id'], $wish['image']);
+            $found['stops'] = array_values(array_diff($found['stops'], ['java']));
+        }
+        // To the other Minecraft: nothing of the one before may lie in the way of the new one, and all of it comes back with the way back.
+        $clean = $found['other'] ? [...Aside::KINDS, 'shared'] : ($software->kind === 'bedrock' ? [] : array_values(array_intersect(Aside::KINDS, $wish['clean'] ?? [])));
+        // Asked for now, because nobody can be asked while the change runs. What cannot come along is told there.
+        if (! in_array('addons', $clean, true) && (($wish['bring'] ?? false) || ($wish['quiet'] ?? false))) {
+            throw_if(Shop::there() !== 'yes', Refused::class, 'along');
+            $ready = \Market\Ahead::prepare($server, $user, $id, $version, $wish['bring'] ?? false, $wish['quiet'] ?? false);
+            if ($ready['steps'] !== []) {
+                $data['along'] = ['ready' => $ready, 'names' => $ready['names'], 'off' => $ready['off'], 'left' => $ready['left']];
+                array_splice($steps, array_search('start', $steps, true), 0, 'along');
+            }
+        }
         if ($world !== null) {
             $data['world'] = ['action' => $world, 'name' => $found['world_name']] + ($world === 'fresh' ? [] : $found['extras']);
             array_splice($steps, array_search('swap', $steps, true), 0, 'world');
         }
+        if ($clean !== []) {
+            $data['clean'] = $clean;
+            array_splice($steps, array_search('swap', $steps, true), 0, 'aside');
+        }
 
         return $this->begin($server, $user, 'change', $found, $to, $steps, $data, $wish);
+    }
+
+    /** Only an image of the egg, as on the panel's own page, and only with the right for it. */
+    private function image(Server $server, User $user, ?int $egg, string $image): string
+    {
+        abort_unless($user->can('startup.docker-image', $server), 403);
+        $egg = $egg === null ? $server->egg : Egg::query()->findOrFail($egg);
+        throw_unless(in_array($image, array_values((array) $egg->docker_images), true), Refused::class, 'image');
+
+        return $image;
     }
 
     /** @param array{backup?: bool, older?: bool, world?: 'fresh'|null} $wish */
@@ -92,6 +132,14 @@ final class Begin
         if (in_array($found['world'], ['restore', 'carry', 'keep', 'fresh'], true)) {
             $data['world'] = $found['world'] === 'restore' ? ['action' => 'restore', 'folders' => $found['folders']] : ['action' => $found['world'], 'name' => $found['world_name']] + ($found['world'] === 'fresh' ? [] : $found['extras']);
             array_splice($steps, 2, 0, 'world');
+        }
+        if (($last->data['away'] ?? []) !== []) {
+            $data['away_of'] = $last->data['away'];
+            array_splice($steps, array_search('start', $steps, true), 0, 'asideback');
+        }
+        if (isset($last->data['along']['id']) && Shop::there() === 'yes' && \Market\Ahead::undoable($server, $last->data['along']['id'])) {
+            $data['along_of'] = $last->data['along']['id'];
+            array_splice($steps, array_search('start', $steps, true), 0, 'alongback');
         }
 
         return $this->begin($server, $user, 'back', $found, $last->from, $steps, $data, $wish);

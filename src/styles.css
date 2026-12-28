@@ -16,6 +16,7 @@
 .versions-dot-done { background: var(--success); }
 .versions-dot-failed { background: var(--destructive); }
 .versions-dot-now { background: var(--primary); transform: scale(1.35); }
+.versions-fits-list .versions-dot { transform: none; }
 @media (prefers-reduced-motion: reduce) {
     .versions-choice, .versions-dot { transition: none; }
     .versions-choice:active { transform: none; }
@@ -47,3 +48,8 @@
 [role='dialog'][data-versions][data-versions='rtl'] [data-part='close'] { right: auto; left: 0; }
 .versions-root[dir='rtl'] [data-ui='select'][data-part='trigger'] { right: auto; left: 0; }
 .versions-root[dir='rtl'] [data-ui='select'][data-part='input'] { padding-inline: 0.75rem 2.5rem; }
+/* The tick without which nobody can go on: its edge has to be seen on the dark dialog of every look. */
+:is(.versions-older, .versions-agree) label > :is([role='checkbox'], input), label.versions-older > :is([role='checkbox'], input) { border: 2px solid var(--versions-quiet, var(--muted-foreground)) !important; }
+:is(.versions-older, .versions-agree) :is([role='checkbox'][data-state='checked'], [role='checkbox'][aria-checked='true'], input:checked) { border-color: var(--primary) !important; }
+/* Seven whole lines, never half a one. */
+.versions-changes ul { max-height: 10.25rem; }

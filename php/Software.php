@@ -9,6 +9,7 @@ final class Software
 {
     /**
      * kind:   "game" is a server with worlds, "proxy" stands in front of several, "bedrock" is the other Minecraft, which shares nothing with Java.
+     *         "nukkit" and "pocketmine" are servers for Bedrock by others, with worlds in a folder of their own: the one starts with Java, the other with its own PHP.
      * loads:  the folders it loads add-ons from.
      * way:    "jar" is one file that is swapped. "zip" is a whole folder of files that are swapped. "egg" has an installer that runs code, so only the egg's own install script does it.
      * eula:   asks for a yes to Mojang's licence on its first start.
@@ -23,14 +24,31 @@ final class Software
         'neoforge' => ['name' => 'NeoForge', 'kind' => 'game', 'loads' => ['mods'], 'way' => 'egg', 'eula' => true],
         'forge' => ['name' => 'Forge', 'kind' => 'game', 'loads' => ['mods'], 'way' => 'egg', 'eula' => true],
         'mohist' => ['name' => 'Mohist', 'kind' => 'game', 'loads' => ['mods', 'plugins'], 'way' => 'jar', 'eula' => true],
+        'pufferfish' => ['name' => 'Pufferfish', 'kind' => 'game', 'loads' => ['plugins'], 'way' => 'jar', 'eula' => true],
+        'leaves' => ['name' => 'Leaves', 'kind' => 'game', 'loads' => ['plugins'], 'way' => 'jar', 'eula' => true],
+        'spigot' => ['name' => 'Spigot', 'kind' => 'game', 'loads' => ['plugins'], 'way' => 'egg', 'eula' => true],
+        'sponge' => ['name' => 'Sponge', 'kind' => 'game', 'loads' => ['mods'], 'way' => 'jar', 'eula' => true],
+        'youer' => ['name' => 'Youer', 'kind' => 'game', 'loads' => ['mods', 'plugins'], 'way' => 'jar', 'eula' => true],
+        'arclight' => ['name' => 'Arclight NeoForge', 'kind' => 'game', 'loads' => ['mods', 'plugins'], 'way' => 'jar', 'eula' => true],
+        'arclightforge' => ['name' => 'Arclight Forge', 'kind' => 'game', 'loads' => ['mods', 'plugins'], 'way' => 'jar', 'eula' => true],
+        'arclightfabric' => ['name' => 'Arclight Fabric', 'kind' => 'game', 'loads' => ['mods', 'plugins'], 'way' => 'jar', 'eula' => true],
         'velocity' => ['name' => 'Velocity', 'kind' => 'proxy', 'loads' => ['plugins'], 'way' => 'jar', 'eula' => false],
         'waterfall' => ['name' => 'Waterfall', 'kind' => 'proxy', 'loads' => ['plugins'], 'way' => 'jar', 'eula' => false],
+        'bungeecord' => ['name' => 'BungeeCord', 'kind' => 'proxy', 'loads' => ['plugins'], 'way' => 'jar', 'eula' => false],
         // Mojang's licence is asked for before the download, not at the first start.
         'bedrock' => ['name' => 'Bedrock Dedicated Server', 'kind' => 'bedrock', 'loads' => [], 'way' => 'zip', 'eula' => false],
+        'powernukkitx' => ['name' => 'PowerNukkitX', 'kind' => 'nukkit', 'loads' => ['plugins'], 'way' => 'jar', 'eula' => false],
+        'pocketmine' => ['name' => 'PocketMine-MP', 'kind' => 'pocketmine', 'loads' => ['plugins'], 'way' => 'jar', 'eula' => false],
     ];
 
-    /** Add-ons made for one of a group usually work on the others of it. Purpur and Folia are built on Paper, Quilt on Fabric. */
-    private const array GROUPS = [['paper', 'purpur'], ['fabric', 'quilt']];
+    /** Offered only when the owner ticks it: with it nobody can join any more who plays the Minecraft for Java. */
+    private const array ASKED = ['powernukkitx'];
+
+    /** The loader whose mods a hybrid takes. */
+    private const array MODS = ['mohist' => 'forge', 'youer' => 'neoforge', 'arclight' => 'neoforge', 'arclightforge' => 'forge', 'arclightfabric' => 'fabric'];
+
+    /** Add-ons made for one of a group usually work on the others of it. Purpur, Pufferfish and Leaves are built on Paper, Quilt on Fabric, Waterfall on BungeeCord. */
+    private const array GROUPS = [['paper', 'purpur', 'pufferfish', 'leaves'], ['fabric', 'quilt'], ['bungeecord', 'waterfall']];
 
     private function __construct(
         public readonly string $id,
@@ -44,7 +62,26 @@ final class Software
 
     public static function find(?string $id): ?self
     {
-        return isset(self::ALL[$id ?? '']) ? new self($id, ...self::ALL[$id]) : null;
+        $one = self::ALL[$id ?? ''] ?? Own::known()[$id ?? ''] ?? null;
+
+        return $one === null ? null : new self((string) $id, ...array_intersect_key($one, array_flip(['name', 'kind', 'loads', 'way', 'eula'])));
+    }
+
+    public static function isOwn(string $id): bool
+    {
+        return ! isset(self::ALL[$id]);
+    }
+
+    /** Ours and that of the owner. @return list<string> */
+    public static function every(): array
+    {
+        return [...self::ids(), ...array_map(strval(...), array_keys(Own::known()))];
+    }
+
+    /** What is offered as long as the owner has said nothing. @return list<string> */
+    public static function usual(): array
+    {
+        return array_values(array_diff(self::ids(), self::ASKED));
     }
 
     /** @return list<string> */
@@ -80,11 +117,13 @@ final class Software
                 return 'same';
             }
         }
-        // Plugins stay plugins on Folia and Mohist, though many do not run there. Mods and proxy plugins are made for one software.
+        // Plugins stay plugins on Folia and the hybrids, though many do not run there. Mods and proxy plugins are made for one software.
         if ($folder === 'plugins' && $to->kind === 'game') {
             return 'maybe';
         }
 
-        return $folder === 'mods' && in_array('mohist', [$from->id, $to->id], true) && in_array('forge', [$from->id, $to->id], true) ? 'maybe' : 'lost';
+        [$was, $will] = [self::MODS[$from->id] ?? $from->id, self::MODS[$to->id] ?? $to->id];
+
+        return $folder === 'mods' && $was === $will ? 'maybe' : 'lost';
     }
 }

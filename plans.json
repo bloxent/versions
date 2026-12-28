@@ -19,9 +19,21 @@
         "neoforge",
         "forge",
         "mohist",
+        "pufferfish",
+        "leaves",
+        "spigot",
+        "sponge",
+        "youer",
+        "arclight",
+        "arclightforge",
+        "arclightfabric",
         "velocity",
         "waterfall",
-        "bedrock"
+        "bungeecord",
+        "bedrock",
+        "powernukkitx",
+        "pocketmine",
+        "own"
       ],
       "default": [
         "paper",
@@ -33,9 +45,21 @@
         "neoforge",
         "forge",
         "mohist",
+        "pufferfish",
+        "leaves",
+        "spigot",
+        "sponge",
+        "youer",
+        "arclight",
+        "arclightforge",
+        "arclightfabric",
         "velocity",
         "waterfall",
-        "bedrock"
+        "bungeecord",
+        "bedrock",
+        "powernukkitx",
+        "pocketmine",
+        "own"
       ]
     },
     "experimental": {

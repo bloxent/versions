@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.3.0
+
+- Before a change you see by name which plugins and mods fit the new version, which have a newer file that fits, which have none and which nobody knows. One switch brings them along, another switches off those without a fitting file. Going back brings the old ones again. Needs Market 1.3.0
+- A change can take itself back when the server does not start with it. The page says what the console said. It stays as it is when a person has done something meanwhile
+- More software: Pufferfish, Leaves, Spigot, Sponge, Youer, Arclight, BungeeCord, PocketMine-MP and PowerNukkitX
+- A Java server can become a PowerNukkitX server for Bedrock and back again, with its world, plugins and settings put aside in between
+- Your own server software: administrators add a name, addresses, checksums and the Java it needs
+- A clean start: plugins and mods, or the settings in the main folder, are put aside first and come back with the way back
+- The Java image can be chosen by hand, with a warning when it does not suit
+- A line when a newer build is out, and a mark in the menu from a look once a day
+- Unfinished builds are hidden until you ask for them, and a long list of software has a search
+- An install script that ends without a server file no longer counts as done: everything is put back
+- A server that hangs after a crash while it starts is noticed too
+- The box to tick before an older version or the licence can be seen well on dark looks
+- At the bottom of the page stands whose work this is
+
 ## 1.2.0
 
 - Bedrock Dedicated Server: see which release runs and change to another one, the newest, the preview or any older one by its number

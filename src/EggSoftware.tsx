@@ -3,7 +3,7 @@ import { useWords } from './words';
 
 type Values = { software: string[] | null; target: string[] | null };
 
-const names = { paper: 'Paper', purpur: 'Purpur', folia: 'Folia', vanilla: 'Vanilla', fabric: 'Fabric', quilt: 'Quilt', neoforge: 'NeoForge', forge: 'Forge', mohist: 'Mohist', velocity: 'Velocity', waterfall: 'Waterfall', bedrock: 'Bedrock Dedicated Server' };
+const names = { paper: 'Paper', purpur: 'Purpur', folia: 'Folia', pufferfish: 'Pufferfish', leaves: 'Leaves', spigot: 'Spigot', vanilla: 'Vanilla', fabric: 'Fabric', quilt: 'Quilt', neoforge: 'NeoForge', forge: 'Forge', sponge: 'Sponge', mohist: 'Mohist', youer: 'Youer', arclight: 'Arclight NeoForge', arclightforge: 'Arclight Forge', arclightfabric: 'Arclight Fabric', velocity: 'Velocity', waterfall: 'Waterfall', bungeecord: 'BungeeCord', bedrock: 'Bedrock Dedicated Server', powernukkitx: 'PowerNukkitX', pocketmine: 'PocketMine-MP' };
 const options = Object.entries(names).map(([value, label]) => ({ value, label }));
 
 /** On the page of an egg: what its servers may choose, and what others may move here for. */

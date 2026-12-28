@@ -26,7 +26,7 @@ export function Kept({ server, last }: { server: string; last: number }) {
                             </p>
                             <p className='versions:flex versions:flex-wrap versions:gap-x-3 versions:text-sm versions:text-muted-foreground'>
                                 <span>{one.size === null ? t('kept.unknown') : bytesToString(one.size)}</span>
-                                <span>{t(`kept.${one.why}`)}</span>
+                                <span>{t(one.files ? `kept.files_${one.why}` : `kept.${one.why}`)}</span>
                             </p>
                         </div>
                         {data.may && (
@@ -57,8 +57,8 @@ function Ask({ server, one, onClose }: { server: string; one: KeptWorld; onClose
     return (
         <Dialog open onClose={go.isPending ? () => undefined : () => onClose(false)} title={t('kept.ask', { name: one.name })}>
             <div ref={mark} dir={dir} className='versions-dialog versions:flex versions:flex-col versions:gap-3'>
-                <p>{one.size === null ? t('kept.ask_text') : t('kept.ask_size', { size: bytesToString(one.size) })}</p>
-                {one.needed && <p className='versions:font-medium'>{t('kept.ask_needed')}</p>}
+                <p>{one.size === null ? t(one.files ? 'kept.ask_files' : 'kept.ask_text') : t(one.files ? 'kept.ask_files_size' : 'kept.ask_size', { size: bytesToString(one.size) })}</p>
+                {one.needed && <p className='versions:font-medium'>{t(one.files ? 'kept.ask_files_needed' : 'kept.ask_needed')}</p>}
                 {go.error && <p role='alert'>{problem(go.error)}</p>}
             </div>
             <Dialog.Footer>

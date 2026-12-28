@@ -4,7 +4,7 @@
 return [
     'software' => [
         'label' => 'Software',
-        'help' => 'What people can choose. A single egg can have its own list: Eggs, the egg, Versions. Quilt, NeoForge and Forge need an egg with their installer.',
+        'help' => 'What people can choose. A single egg can have its own list: Eggs, the egg, Versions. Quilt, NeoForge, Forge and Spigot need an egg with their installer. PowerNukkitX is a server for Bedrock that runs with Java: people with the Minecraft for Java cannot join it.',
     ],
     'oldest' => [
         'label' => 'Oldest Minecraft version',
@@ -21,5 +21,9 @@ return [
     'hours' => [
         'label' => 'Keep the lists for (hours)',
         'help' => 'So long a list is used before its source is asked again. When a source does not answer, the last list stays in use.',
+    ],
+    'look' => [
+        'label' => 'Look for newer builds once a day',
+        'help' => 'Puts a mark on the menu entry of servers that run an older build. Nothing is changed, and no server is asked.',
     ],
 ];

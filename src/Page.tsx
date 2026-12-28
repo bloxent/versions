@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, PageHeading, PanelLink, ServerContentBlock, Spinner, cn, useCurrentServerRequired } from '@pterodactyl/sdk';
+import Credit from './Credit';
 import { api, type Change, type PageData, type Wish } from './api';
 import { Choose } from './Choose';
 import { History } from './History';
 import { Kept } from './Kept';
 import { Progress } from './Progress';
 import { Summary } from './Summary';
-import { about, first, named, useWords } from './words';
+import { about, first, listed, named, useWords } from './words';
 
 export default function Page() {
     const { t, silent, dir, problem } = useWords();
@@ -32,6 +33,8 @@ export default function Page() {
         refetchInterval: (query) => (query.state.data?.state === 'reading' ? 1500 : false),
         placeholderData: keepPreviousData,
     });
+    const known = now.data?.state === 'known' && !!now.data.software;
+    const newer = useQuery({ queryKey: ['versions', server.uuid, 'newer', last?.id ?? 0], queryFn: () => api.newer(server.uuid), enabled: known && !running && !!data?.can_change, staleTime: 600_000, retry: false });
     const refresh = () => client.invalidateQueries({ queryKey: ['versions', server.uuid, 'page'] });
 
     if (silent) return <ServerContentBlock title=''><Spinner size='large' centered /></ServerContentBlock>;
@@ -92,6 +95,19 @@ export default function Page() {
                                                     {now.data.java && <span>{t('now.java', { java: now.data.java })}</span>}
                                                     {now.data.jar && <span dir='ltr'>{now.data.jar}</span>}
                                                 </p>
+                                                {newer.data && (newer.data.build || newer.data.version) && (
+                                                    <div className='versions-newer versions:mt-3 versions:flex versions:flex-wrap versions:items-center versions:gap-x-4 versions:gap-y-2'>
+                                                        {newer.data.build && (
+                                                            <>
+                                                                <p className='versions:text-sm'>{t('newer.build', { build: newer.data.build })}</p>
+                                                                <Button size='small' onClick={() => setWish({ software: now.data.software!, version: newer.data.of!, build: newer.data.build! })}>
+                                                                    {t('newer.look')}
+                                                                </Button>
+                                                            </>
+                                                        )}
+                                                        {!newer.data.build && newer.data.version && <p className='versions:text-sm versions:text-muted-foreground'>{t(data.software.find((one) => one.id === now.data.software)?.kind === 'game' ? 'newer.version' : 'newer.version_only', { version: newer.data.version })}</p>}
+                                                    </div>
+                                                )}
                                             </>
                                         )}
                                     </div>
@@ -121,6 +137,7 @@ export default function Page() {
                     }}
                 />
             )}
+            <Credit />
         </ServerContentBlock>
     );
 }
@@ -136,7 +153,7 @@ function Body({ data, server, current, onWish }: { data: PageData; server: strin
 
 /** How the last change ended, as long as somebody may be waiting for it. */
 function Outcome({ change, id }: { change: Change; id: string }) {
-    const { t } = useWords();
+    const { t, locale } = useWords();
     const [seen, setSeen] = useState(() => sessionStorage.getItem('versions-seen') === String(change.id));
     const fresh = change.finished !== null && Date.now() - new Date(change.finished).getTime() < (change.status === 'done' && !change.note ? 600_000 : 86_400_000);
     if (seen || !fresh || (change.status === 'cancelled' && !change.played)) return null;
@@ -152,13 +169,29 @@ function Outcome({ change, id }: { change: Change; id: string }) {
                         {good ? first(t(`done.${change.note ?? 'good'}`, { name })) : change.status === 'cancelled' ? t('history.cancelled') : about(t, change.note === 'stuck' ? 'failed.title_stuck' : 'failed.title', change.to)}
                     </p>
                     {change.status === 'failed' && <p className='versions:mt-1 versions:ps-5'>{t(`failed.${change.note ?? 'other'}`, { folder: `.versions/${change.id}/old` })}</p>}
+                    {change.stays && <p className='versions-stays versions:mt-1 versions:ps-5'>{t(`stays.${change.stays}`)}</p>}
+                    {change.along_left && <p className='versions:mt-1 versions:ps-5'>{t('fits.left_back')}</p>}
+                    {good && change.along && change.along.names.length > 0 && <p className='versions:mt-1 versions:ps-5'>{t('fits.brought', { names: listed(change.along.names, locale) })}</p>}
+                    {good && change.along && change.along.off.length > 0 && <p className='versions:mt-1 versions:ps-5'>{t('fits.silenced', { names: listed(change.along.off, locale) })}</p>}
+                    {good && change.along?.left.map((one) => (
+                        <p key={one.name} className='versions:mt-1 versions:ps-5'>
+                            {t('fits.not_brought', { name: one.name, why: one.why })}
+                        </p>
+                    ))}
+                    {change.away && <p className='versions:mt-1 versions:ps-5'>{t('done.away', { folder: change.away })}</p>}
+                    {change.said.length > 0 && (change.status === 'failed' || change.note === 'crashed') && (
+                        <div className='versions-said versions:mt-2 versions:ps-5'>
+                            <p className='versions:text-sm versions:text-muted-foreground'>{t('failed.said')}</p>
+                            <pre dir='ltr' className='versions:mt-1 versions:overflow-x-auto versions:rounded-md versions:border versions:border-border versions:p-3 versions:text-start versions:text-xs versions:whitespace-pre-wrap versions:break-words'>{change.said.join('\n')}</pre>
+                        </div>
+                    )}
                     {change.whole && <p className='versions:mt-1 versions:ps-5'>{t('failed.whole', { world: change.whole })}</p>}
                     {change.played && <p className='versions:mt-1 versions:ps-5'>{t('failed.played', { world: change.played })}</p>}
                     {good && change.kind === 'back' && change.note === null && change.backup === false && !change.world && <p className='versions:mt-1 versions:ps-5'>{t('done.worlds')}</p>}
                     {good && change.world && <p className='versions:mt-1 versions:ps-5'>{t(`done.world_${change.world.action}`, { folder: change.world.folder })}</p>}
                 </div>
                 <div className='versions:flex versions:gap-4'>
-                    {(change.note === 'eula' || change.note === 'crashed' || change.note === 'slow') && (
+                    {(change.note === 'eula' || change.note === 'wizard' || change.note === 'crashed' || change.note === 'slow') && (
                         <PanelLink className='versions-link' destination={{ to: '/server/$id', params: { id } }}>
                             {t('done.console')}
                         </PanelLink>

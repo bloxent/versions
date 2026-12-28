@@ -39,10 +39,31 @@ final class VersionsController
             'barred' => array_map(fn (string $id): array => ['id' => $id, 'name' => Software::find($id)->name], array_values(array_diff($eggs->offered($server->egg), $offered))),
             'experimental' => (bool) Allowed::limit($server, 'experimental', true),
             'backup' => (bool) Begin::setting('backup', true),
-            'running' => Change::runningOn($server)?->shown(),
+            'running' => ($run = Change::runningOn($server)) === null ? null : $this->told($request, $server, $run),
             'back' => $last === null ? null : $last->shown()['from'],
-            'history' => Change::query()->where('server_id', $server->id)->where('status', '!=', 'running')->latest('id')->limit(30)->get()->map(fn (Change $c): array => $c->shown()),
+            'history' => Change::query()->where('server_id', $server->id)->where('status', '!=', 'running')->latest('id')->limit(30)->get()->map(fn (Change $c): array => $this->told($request, $server, $c)),
         ]);
+    }
+
+    /** What the console said belongs to those who may look at the console. @return array<string, mixed> */
+    private function told(Request $request, Server $server, Change $change): array
+    {
+        $shown = $change->shown();
+
+        return $request->user()->can('websocket.connect', $server) ? $shown : ['said' => []] + $shown;
+    }
+
+    /** Which plugins and mods fit the new version, by name. The extension Market knows; without it there is only their number. */
+    public function fits(Request $request, Server $server): JsonResponse
+    {
+        $this->may($request, $server, 'change');
+        $input = $this->input($request);
+
+        return $this->answer(function () use ($request, $server, $input): array {
+            $this->begin->offered($server, $input['software'], $input['version']);
+
+            return Shop::fits($server, $request->user(), $input['software'], $input['version']);
+        });
     }
 
     public function now(Request $request, Server $server, Running $running): JsonResponse
@@ -54,6 +75,24 @@ final class VersionsController
             $java = Minecraft::javaOf($server->image, (string) (array_search($server->image, (array) $server->egg->docker_images, true) ?: ''));
 
             return array_diff_key($now, ['sha' => 0, 'program' => 0]) + ['java' => $java];
+        });
+    }
+
+    /** Whether there is something newer than what runs. Asked after the page is there, because the makers may take their time. */
+    public function newer(Request $request, Server $server, Running $running): JsonResponse
+    {
+        $this->may($request, $server, 'view');
+
+        return $this->answer(function () use ($server, $running): array {
+            $now = $running->known($server);
+            $may = isset($now['software'], $now['version']) && in_array($now['software'], app(Eggs::class)->allowed($server), true);
+            $found = $may ? (new Newer($this->sources))->than($now['software'], $now['version'], $now['build']) : ['build' => null, 'version' => null, 'of' => null];
+            if ($found['version'] !== null && ! $this->begin->newEnough($now['software'], $found['version'])) {
+                $found['version'] = null;
+            }
+            $may && $now['build'] !== null && Newer::keep($server->id, $found['build'] !== null);
+
+            return $found;
         });
     }
 
@@ -121,7 +160,8 @@ final class VersionsController
     {
         $this->may($request, $server, 'change');
         $input = $this->input($request);
-        $wish = $request->validate(['backup' => 'boolean', 'older' => 'boolean', 'fresh' => 'boolean', 'agree' => 'boolean']);
+        $wish = $request->validate(['backup' => 'boolean', 'older' => 'boolean', 'fresh' => 'boolean', 'agree' => 'boolean', 'bring' => 'boolean', 'quiet' => 'boolean', 'guard' => 'boolean',
+            'clean' => 'array', 'clean.*' => ['string', 'in:'.implode(',', Aside::KINDS)], 'image' => ['nullable', 'string', 'max:191']]);
 
         return $this->answer(fn (): array => ['running' => $this->begin->change($server, $request->user(), $input['software'], $input['version'], $input['build'], $wish + ['egg' => $input['egg'] ?? true])->shown()]);
     }
@@ -185,7 +225,7 @@ final class VersionsController
     private function input(Request $request): array
     {
         return $request->validate([
-            'software' => ['required', 'string', 'in:'.implode(',', Software::ids())],
+            'software' => ['required', 'string', 'in:'.implode(',', Software::every())],
             'version' => ['required', 'string', 'max:60'],
             'build' => ['required', 'string', 'max:60'],
             'egg' => ['boolean'],

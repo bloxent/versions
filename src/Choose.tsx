@@ -18,8 +18,10 @@ export function Choose({ data, server, current, onWish }: Props) {
     const open = data.software.filter((one) => one.reachable);
     const closed = data.software.filter((one) => !one.reachable);
     const [picked, setPicked] = useState<string | null>(null);
+    const [filter, setFilter] = useState('');
     // Until somebody picks, the software that runs now: most people come for a newer version of it.
     const chosen = open.find((one) => one.id === picked) ?? open.find((one) => one.id === current) ?? open[0];
+    const shown = open.filter((one) => one.id === chosen?.id || `${one.name} ${t(about(one.id))}`.toLowerCase().includes(filter.trim().toLowerCase()));
 
     // Named and greyed out, with the reason said once for all of them.
     const barred = data.barred.length > 0 && (
@@ -51,8 +53,11 @@ export function Choose({ data, server, current, onWish }: Props) {
             {open.length > 0 && (
                 <fieldset id='versions-software' className='versions-software'>
                     <legend className='versions:sr-only'>{t('choose.software')}</legend>
+                    {open.length > 9 && (
+                        <Input type='search' className='versions-filter versions:mb-3 versions:sm:max-w-sm' value={filter} maxLength={40} onChange={(event) => setFilter(event.target.value)} placeholder={t('choose.filter')} aria-label={t('choose.filter')} />
+                    )}
                     <div className='versions:grid versions:gap-2 versions:sm:grid-cols-2 versions:xl:grid-cols-3'>
-                        {open.map((one) => (
+                        {shown.map((one) => (
                             <label
                                 key={one.id}
                                 className='versions-choice versions:relative versions:block versions:cursor-pointer versions:rounded-lg versions:border versions:border-border versions:px-4 versions:py-3 versions:has-checked:border-primary versions:has-focus-visible:outline-2 versions:has-focus-visible:outline-offset-2 versions:has-focus-visible:outline-ring'
@@ -62,7 +67,7 @@ export function Choose({ data, server, current, onWish }: Props) {
                                     <span className='versions:font-medium'>{one.name}</span>
                                     {one.id === current && <span className='versions:shrink-0 versions:text-xs versions:text-muted-foreground'>{t('choose.runs_now')}</span>}
                                 </span>
-                                <span className='versions:mt-0.5 versions:block versions:text-sm versions:text-muted-foreground'>{t(`software.${one.id}`)}</span>
+                                <span className='versions:mt-0.5 versions:block versions:text-sm versions:text-muted-foreground'>{t(about(one.id))}</span>
                             </label>
                         ))}
                     </div>
@@ -75,9 +80,13 @@ export function Choose({ data, server, current, onWish }: Props) {
     );
 }
 
+/** Software of the owner has an id with a number and no sentence of ours. */
+const about = (id: string) => (/\d$/.test(id) ? 'software.own' : `software.${id}`);
+
 function Pick({ software, server, data, onWish }: { software: Offer; server: string; data: PageData; onWish: (wish: Wish) => void }) {
     const { t, locale, problem } = useWords();
     const [snapshots, setSnapshots] = useState(false);
+    const [rough, setRough] = useState(false);
     const [version, setVersion] = useState<string | null>(null);
     const [build, setBuild] = useState<string | null>(null);
 
@@ -93,6 +102,9 @@ function Pick({ software, server, data, onWish }: { software: Offer; server: str
     const list = builds.data?.builds;
     // The newest build that is ready, not simply the newest one.
     const theBuild = list?.find((one) => one.id === build) ?? list?.find((one) => one.channel === 'stable') ?? list?.[0];
+    // Unfinished builds only when asked for, and where there is nothing else.
+    const mixed = !!list?.some((one) => one.channel === 'stable') && list.some((one) => one.channel !== 'stable');
+    const listedBuilds = (list ?? []).filter((one) => !mixed || rough || one.channel === 'stable' || one.id === theBuild?.id);
     const single = list?.length === 1 && theBuild?.id === theVersion;
     const more = useQuery({
         queryKey: ['versions', server, 'list', software.id, theVersion, theBuild?.id],
@@ -149,7 +161,7 @@ function Pick({ software, server, data, onWish }: { software: Offer; server: str
                             disabled={!list?.length}
                             placeholder={builds.isPending ? t('choose.loading') : undefined}
                             emptyMessage={t('choose.not_found')}
-                            options={(list ?? []).map((one) => ({
+                            options={listedBuilds.map((one) => ({
                                 value: one.id,
                                 label: listed([one.id, one.at ? day(one.at, locale) : '', one.channel !== 'stable' ? t(`channel.${one.channel}`) : ''].filter(Boolean), locale),
                             }))}
@@ -166,6 +178,11 @@ function Pick({ software, server, data, onWish }: { software: Offer; server: str
                         setBuild(null);
                     }}
                 />
+            )}
+            {mixed && data.experimental && (
+                <div className='versions:mt-4'>
+                    <Switch checked={rough} onChange={setRough} label={t('choose.rough')} controlPosition='start' />
+                </div>
             )}
             {data.snapshots && versions.data.versions.some((one) => !one.stable) && (
                 <div className='versions:mt-4'>
@@ -184,7 +201,7 @@ function Pick({ software, server, data, onWish }: { software: Offer; server: str
                 changes.length > 0 && (
                     <div className='versions-changes versions:mt-5'>
                         <h3 className='versions:text-sm versions:font-medium'>{t('choose.changes', { build: theBuild.id })}</h3>
-                        <ul className='versions:mt-1.5 versions:max-h-44 versions:list-disc versions:space-y-1 versions:overflow-y-auto versions:ps-5 versions:text-start versions:text-sm versions:text-muted-foreground'>
+                        <ul className='versions:mt-1.5 versions:list-disc versions:space-y-1 versions:overflow-y-auto versions:ps-5 versions:text-start versions:text-sm versions:text-muted-foreground'>
                             {changes.map((line, index) => (
                                 <li key={index} className='versions:break-words'>
                                     <bdi dir='ltr' lang='en'>

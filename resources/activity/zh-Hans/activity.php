@@ -10,4 +10,10 @@ return [
             'kept' => '删除了保留的世界 :name',
         ],
     ],
+    'admin' => [
+        'versions' => [
+            'own' => '保存了服务端 :name',
+            'own-gone' => '删除了服务端 :name',
+        ],
+    ],
 ];

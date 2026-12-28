@@ -15,6 +15,9 @@ final class Eggs
     /** Variables that say which software an install script fetches. */
     private const array SIGNS = ['NEOFORGE_VERSION' => 'neoforge', 'FORGE_VERSION' => 'forge', 'FABRIC_VERSION' => 'fabric', 'VELOCITY_VERSION' => 'velocity', 'VANILLA_VERSION' => 'vanilla', 'BEDROCK_VERSION' => 'bedrock'];
 
+    /** PocketMine is started by its own PHP. */
+    private const string PHAR = '~(?:^|[\s/])(PocketMine-MP\.phar)(?=\s|$)~';
+
     /** @var array<int, array{software: list<string>, target: list<string>}>|null */
     private ?array $fields = null;
 
@@ -33,13 +36,18 @@ final class Eggs
     /** @return list<string> the software offered to servers with this egg */
     public function offered(Egg $egg): array
     {
-        $all = (array) (new ExtensionSettings('versions'))->get('software', Software::ids());
+        $all = (array) (new ExtensionSettings('versions'))->get('software', Software::usual());
         $own = $this->fields($egg)['software'];
 
-        // The two Minecrafts cannot open each other's worlds, so neither is offered in place of the other.
-        $bedrock = Bedrock::runs((string) $egg->startup);
+        // The servers for Bedrock cannot open the worlds of the others, and the eggs of these two start one program only, so neither is offered in place of another.
+        $kind = $this->kind($egg);
+        $may = fn (string $id): bool => match ($id) {
+            'bedrock' => $kind === 'bedrock',
+            'pocketmine' => $kind === 'pocketmine',
+            default => ! in_array($kind, ['bedrock', 'pocketmine'], true),
+        };
 
-        return array_values(array_filter(array_intersect(Software::ids(), $own ?: $all), fn (string $id): bool => ($id === 'bedrock') === $bedrock));
+        return array_values(array_filter([...array_intersect(Software::ids(), $own ?: $all), ...Own::offered()], $may));
     }
 
     /**
@@ -49,7 +57,9 @@ final class Eggs
      */
     public function allowed(Server $server): array
     {
-        return array_values(array_intersect($this->offered($server->egg), (array) Allowed::limit($server, 'software', Software::ids())));
+        $plan = (array) Allowed::limit($server, 'software', [...Software::ids(), 'own']);
+
+        return array_values(array_filter($this->offered($server->egg), fn (string $id): bool => in_array(Software::isOwn($id) ? 'own' : $id, $plan, true)));
     }
 
     /** @return array{software: list<string>, target: list<string>} */
@@ -81,8 +91,15 @@ final class Eggs
         if (Bedrock::runs((string) $egg->startup)) {
             return 'bedrock';
         }
+        if (preg_match(self::PHAR, (string) $egg->startup) === 1) {
+            return 'pocketmine';
+        }
+        // Many eggs have a variable of this name, but only this one says so in its own.
+        if (stripos($egg->name, 'spigot') !== false && in_array('DL_VERSION', $names, true)) {
+            return 'spigot';
+        }
         // "NeoForge" also holds "forge", "Purpur (Paper)" also "paper": the more special name comes first.
-        foreach (['neoforge', 'forge', 'quilt', 'fabric', 'mohist', 'folia', 'purpur', 'velocity', 'waterfall', 'paper', 'vanilla'] as $software) {
+        foreach (['arclight', 'youer', 'neoforge', 'forge', 'quilt', 'fabric', 'mohist', 'folia', 'purpur', 'pufferfish', 'leaves', 'velocity', 'waterfall', 'bungeecord', 'paper', 'powernukkitx', 'vanilla'] as $software) {
             if (stripos($egg->name, $software) !== false) {
                 return $software;
             }
@@ -96,12 +113,15 @@ final class Eggs
         if (Bedrock::runs((string) $egg->startup)) {
             return 'bedrock';
         }
+        if (preg_match(self::PHAR, (string) $egg->startup) === 1) {
+            return 'pocketmine';
+        }
         $files = (string) $egg->inherit_config_files;
         if (str_contains($files, 'server.properties')) {
             return 'game';
         }
 
-        return str_contains($files, 'velocity.toml') || str_contains($files, 'config.yml') || preg_match('/velocity|waterfall|bungee|proxy/i', $egg->name) === 1 ? 'proxy' : 'game';
+        return str_contains($files, 'velocity.toml') || str_contains($files, 'config.yml') || preg_match('/velocity|waterfall|bungee|proxy/i', (string) $egg->name) === 1 ? 'proxy' : 'game';
     }
 
     /**
@@ -110,6 +130,9 @@ final class Eggs
      */
     public function jar(string $startup, Egg $egg, ?Server $server = null): ?string
     {
+        if (preg_match(self::PHAR, $startup, $found) === 1) {
+            return $found[1];
+        }
         if (! preg_match('/(?:^|[\s"\'])-jar\s+["\']?([^\s"\']+\.jar|\{\{[^}]+\}\}(?:\.jar)?)/', $startup, $found)) {
             return null;
         }
@@ -132,7 +155,8 @@ final class Eggs
             return Bedrock::runs($startup);
         }
 
-        return $this->kind($egg) === $software->kind && $this->jar($startup, $egg) !== null;
+        // PowerNukkitX is one more jar for the same Java and the same settings file.
+        return $this->kind($egg) === ($software->kind === 'nukkit' ? 'game' : $software->kind) && $this->jar($startup, $egg) !== null;
     }
 
     /** The egg the owner allows for a software, when the server has to or may move to one. */
@@ -171,12 +195,14 @@ final class Eggs
         if ($this->installs($egg) !== $software->id) {
             return [];
         }
-        $wanted = ['MINECRAFT_VERSION' => $version, 'MC_VERSION' => $version, 'VANILLA_VERSION' => $version, 'VELOCITY_VERSION' => $version] + match ($software->id) {
+        $wanted = ['MINECRAFT_VERSION' => $version, 'MC_VERSION' => $version, 'VANILLA_VERSION' => $version, 'VELOCITY_VERSION' => $version, 'DL_VERSION' => $version] + match ($software->id) {
             'forge' => ['FORGE_VERSION' => $build],
             'neoforge' => ['NEOFORGE_VERSION' => $build],
             'fabric' => ['LOADER_VERSION' => $build],
             // The scripts of the usual eggs look in the folder of the finished releases only.
             'bedrock' => $finished ? ['BEDROCK_VERSION' => $build] : [],
+            // An address in here goes before the version: the script would fetch that instead of building.
+            'spigot' => ['DL_PATH' => ''],
             default => ['BUILD_NUMBER' => $build],
         };
         $set = [];

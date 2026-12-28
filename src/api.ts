@@ -1,7 +1,7 @@
 import { http } from '@pterodactyl/sdk';
 
 export type Folder = 'plugins' | 'mods';
-export type StepName = 'fetch' | 'check' | 'unpack' | 'stop' | 'backup' | 'world' | 'swap' | 'install' | 'start' | 'watch';
+export type StepName = 'fetch' | 'check' | 'unpack' | 'stop' | 'backup' | 'world' | 'aside' | 'swap' | 'install' | 'along' | 'asideback' | 'alongback' | 'start' | 'watch';
 
 /** A software in one version. Null where it is not known. */
 export interface Thing {
@@ -32,6 +32,17 @@ export interface Change {
     whole: string | null;
     /** Put back, and this is what was played while the change was on. */
     played: string | null;
+    /** What the console said when it did not start. Empty for whoever may not look at the console. */
+    said: string[];
+    /** Why a change that did not start was not taken back by itself. */
+    stays: 'person' | 'settings' | 'files' | 'world' | 'up' | null;
+    /** It is waited for what the node tells about what people did. */
+    waits: boolean;
+    /** The plugins and mods Market brought along, switched off, or could not bring. */
+    along: { names: string[]; off: string[]; left: { name: string; why: string }[] } | null;
+    along_left: boolean;
+    /** The folder with what was put aside before the change. */
+    away: string | null;
     backup: boolean;
     cancel: boolean;
     cancelling: boolean;
@@ -40,7 +51,7 @@ export interface Change {
 export interface Offer {
     id: string;
     name: string;
-    kind: 'game' | 'proxy' | 'bedrock';
+    kind: 'game' | 'proxy' | 'bedrock' | 'nukkit' | 'pocketmine';
     reachable: boolean;
 }
 
@@ -98,16 +109,46 @@ export interface Plan {
     /** The person has to say yes to Mojang's licence before the download. */
     agree?: boolean;
     /** Null: Bedrock runs without Java. */
-    java?: { needs: number; most: number | null; has: number | null; state: 'fine' | 'change' | 'missing' | 'new' | 'unknown'; label: string | null } | null;
+    java?: { needs: number; most: number | null; has: number | null; state: 'fine' | 'change' | 'missing' | 'new' | 'unknown'; image: string | null; label: string | null } | null;
     egg?: { id: number; name: string; needed: boolean; move: boolean } | null;
     reinstall?: boolean;
     script?: string | null;
     size?: number | null;
+    world_name?: string | null;
+    images?: { image: string; label: string; java: number | null; now: boolean }[];
+    clean?: boolean;
+    /** From Java to Bedrock or the other way round: nothing of the server before can be used. */
+    other?: boolean;
+    /** The makers publish no sum of this file. */
+    unsigned?: boolean;
+    /** Only for the way back: do the plugins and mods that came along go back too? */
+    along?: 'back' | 'late' | null;
+    away?: number;
+}
+
+/** One plugin or mod, and what it is for the new version. */
+export interface FitFile {
+    path: string;
+    name: string;
+    kind: string;
+    off: boolean;
+    state: 'fits' | 'update' | 'none' | 'lost' | 'unknown';
+    number: string;
+    newest: { id: string; number: string } | null;
+    link: string | null;
+}
+
+export interface FitAnswer {
+    there: 'yes' | 'old' | 'none' | 'right';
+    files: FitFile[];
+    may: boolean;
 }
 
 /** A world that was put aside. needed: the way back brings it. */
 export interface KeptWorld {
     name: string;
+    /** Plugins, mods and settings rather than a world. */
+    files: boolean;
     why: 'before' | 'after';
     size: number | null;
     needed: boolean;
@@ -126,6 +167,14 @@ export interface Yes {
     /** Start with a new world, where the old one cannot come along whole. */
     fresh?: boolean;
     agree?: boolean;
+    /** Bring the plugins and mods that have a fitting version, and switch off those that have none. */
+    bring?: boolean;
+    quiet?: boolean;
+    /** Take it back by itself when the server does not start with it. */
+    guard?: boolean;
+    /** What is put aside before. */
+    clean?: string[];
+    image?: string | null;
 }
 
 const at = (server: string, path = '') => `/api/client/servers/${server}/extensions/versions${path}`;
@@ -134,6 +183,7 @@ const part = encodeURIComponent;
 export const api = {
     page: async (server: string) => (await http.get<PageData>(at(server))).data,
     now: async (server: string) => (await http.get<Now>(at(server, '/now'), { timeout: 60_000 })).data,
+    newer: async (server: string) => (await http.get<{ build: string | null; version: string | null; of: string | null }>(at(server, '/newer'), { timeout: 60_000 })).data,
     versions: async (server: string, software: string) => (await http.get<Versions>(at(server, `/software/${software}`), { timeout: 60_000 })).data,
     builds: async (server: string, software: string, version: string) =>
         (await http.get<{ builds: Build[]; old_since: string | null }>(at(server, `/software/${software}/${part(version)}`), { timeout: 60_000 })).data,
@@ -141,6 +191,7 @@ export const api = {
         (await http.get<Build>(at(server, `/software/${software}/${part(version)}/${part(build)}`), { timeout: 60_000 })).data,
     plan: async (server: string, wish: Wish) => (await http.post<Plan>(at(server, '/plan'), wish, { timeout: 60_000 })).data,
     start: async (server: string, wish: Wish, yes: Yes) => (await http.post<{ running: Change }>(at(server, '/changes'), { ...wish, ...yes }, { timeout: 60_000 })).data,
+    fits: async (server: string, wish: Wish) => (await http.post<FitAnswer>(at(server, '/fits'), wish, { timeout: 90_000 })).data,
     planBack: async (server: string) => (await http.get<Plan>(at(server, '/back'), { timeout: 60_000 })).data,
     back: async (server: string, yes: Yes) => (await http.post<{ running: Change }>(at(server, '/back'), yes, { timeout: 60_000 })).data,
     kept: async (server: string) => (await http.get<{ kept: KeptWorld[]; may: boolean }>(at(server, '/kept'), { timeout: 60_000 })).data,

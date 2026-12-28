@@ -23,7 +23,7 @@ Copy [share/Versioned.php](../share/Versioned.php) into your extension and put y
 | `eggMissing(server, software)` | `none`: no egg has the installer of that software. `closed`: one has it, but the owner has not opened it for other servers |
 | `hold(server, by, minutes)`, `release(server, by)` | While your work goes on, nobody else changes the software of this server |
 
-`want` takes `software` (paper, folia, purpur, vanilla, fabric, quilt, neoforge, forge, mohist, velocity, waterfall, bedrock), `version`, `build` (null: the one its makers recommend) and `world`:
+`want` takes `software` (paper, folia, purpur, vanilla, fabric, quilt, neoforge, forge, mohist, velocity, waterfall, bedrock and, from 1.3.0, pufferfish, leaves, spigot, sponge, youer, arclight, arclightforge, arclightfabric, bungeecord, powernukkitx, pocketmine, and `own` with a number for the owner's), `version`, `build` (null: the one its makers recommend) and `world`:
 
 - `along`: the world as it is now is kept under another name, and a copy goes on.
 - `fresh`: the world is kept, and a new one begins.

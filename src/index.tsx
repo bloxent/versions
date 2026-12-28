@@ -1,7 +1,7 @@
 import './styles.css';
-import { definePterodactylExtension } from '@pterodactyl/sdk';
+import { definePterodactylExtension, useCurrentUser } from '@pterodactyl/sdk';
 import { EggSoftware } from './EggSoftware';
-import { useOpen } from './plans';
+import { useOpen, useSaid } from './plans';
 
 export default definePterodactylExtension({
     setup({ screens, forms }) {
@@ -10,9 +10,15 @@ export default definePterodactylExtension({
             // And only where Plans leaves it open. The hook first: it is not to be skipped.
             visible: function useHere({ server }) {
                 const open = useOpen('versions', server);
-                return open && /(^|[\s/])(java\s|bedrock_server(?![\w-]))/.test(server?.attributes.invocation ?? '');
+                return open && /(^|[\s/])(java\s|bedrock_server(?![\w-])|PocketMine-MP\.phar)/.test(server?.attributes.invocation ?? '');
+            },
+            // Said by the panel's own answer about the server, so nothing is asked for it.
+            badge: function useNew({ server }) {
+                return useSaid<{ new?: boolean }>('versions', server?.attributes.uuid)?.new ? 1 : null;
             },
         });
+        // The panel answers it to administrators only, so nobody else is offered the page.
+        screens.register('own', () => import('./Own'), { visible: () => useCurrentUser().rootAdmin });
         forms.extend('admin.egg', EggSoftware);
     },
 });

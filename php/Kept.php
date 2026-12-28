@@ -24,18 +24,18 @@ final readonly class Kept
         $this->world = $this->folder === '' ? World::name($this->files) : Bedrock::world($this->files);
     }
 
-    /** @return list<array{name: string, why: 'before'|'after', size: int|null, needed: bool}> needed: the way back brings it */
+    /** @return list<array{name: string, files: bool, why: 'before'|'after', size: int|null, needed: bool}> needed: the way back brings it */
     public function all(): array
     {
         $names = array_values(array_filter(array_map(fn (string|int $name): string => $this->folder.$name, array_keys($this->files->in('/'.rtrim($this->folder, '/')))), fn (string $name): bool => $this->why($name) !== null));
         usort($names, fn (string $a, string $b): int => $this->number($b) <=> $this->number($a) ?: strcmp($a, $b));
         // The way back takes what the last change has put aside. And what one that stopped halfway has put aside may be the only whole world.
-        $needed = array_merge(...array_map(fn (?Change $change): array => array_column($change->data['shifted'] ?? [], 1),
+        $needed = array_merge(...array_map(fn (?Change $change): array => [...array_column($change->data['shifted'] ?? [], 1), ...(($change->data['away'] ?? []) === [] ? [] : ["files_before_$change->id"])],
             [Change::undoable($this->server), ...Change::query()->where('server_id', $this->server->id)->where('note', 'stuck')->get()]));
         $until = microtime(true) + 15;
 
         return array_map(fn (string $name): array => [
-            'name' => $name, 'why' => $this->why($name), 'size' => $this->size($name, $until), 'needed' => in_array($name, $needed, true),
+            'name' => $name, 'files' => str_starts_with($name, 'files_'), 'why' => $this->why($name), 'size' => $this->size($name, $until), 'needed' => in_array($name, $needed, true),
         ], $names);
     }
 
@@ -49,6 +49,10 @@ final readonly class Kept
     /** Only names that a change gives to a world of this server. */
     private function why(string $name): ?string
     {
+        // What was put aside besides a world lies in one folder of its own in the main folder.
+        if (preg_match('/^files_(before|after)_\d{1,12}$/D', $name, $found) === 1) {
+            return $found[1];
+        }
         $known = $this->world !== null && preg_match('/^'.preg_quote($this->world, '/').'(?:_nether|_the_end)?_(before|after)_\d{1,12}$/D', $name, $found) === 1;
 
         return $known ? $found[1] : null;

@@ -95,7 +95,37 @@ array_map(unlink(...), [$busy, "$dir/versionsLNK123", "$dir/versions-other.txt"]
 // An older version also meets the config files the newer one wrote (Paper 26.3 after 26.4.1 logs an ERROR for each): the warning says so, in every language.
 foreach (['ar', 'de', 'en', 'es', 'fr', 'ru', 'zh', 'zh-Hans'] as $lang) {
     $words = require dirname(__DIR__)."/resources/lang/$lang/ui.php";
+    $raw = [];
+    array_walk_recursive($words, function (string $text, string $key) use (&$raw): void { preg_match('/\{\d+\}|\[\d+,(\d+|\*)\]/', $text) === 1 && $raw[] = $key; });
+    $is("numbers have forms of their own, the page cannot read {1} and [2,*], $lang", [], $raw);
     $is("config files, $lang", [true, true], [($words['worlds']['configs'] ?? '') !== '', ($words['plan']['configs'] ?? '') !== '']);
 }
+
+// The answers of the smaller makers, shortened.
+use Versions\{Aside, Makers, Own, Since};
+$sum = str_repeat('ab', 32);
+$release = fn (string $tag, bool $early, array $files): array => ['tag' => $tag, 'at' => '2026-01-01T00:00:00Z', 'early' => $early, 'files' => array_map(fn (string $name, string $digest): array => ['name' => $name, 'url' => "https://github.com/x/$name", 'size' => 9, 'sum' => $digest], array_keys($files), $files)];
+$one = Makers::single([$release('build/b9', false, ['BungeeCord.jar' => "sha256:$sum"]), $release('build/b10', false, ['BungeeCord.jar' => "sha256:$sum"]), $release('build/b8', false, ['BungeeCord.jar' => '']), $release('latest', false, ['BungeeCord.jar' => "sha256:$sum"])], '~^build/b(\d+)$~', 'BungeeCord.jar');
+$is('single: newest first, none without a sum, none with another name', [10, 9], array_keys($one));
+$arc = [$release('A', true, ["arclight-forge-26.1.2-1.1.0-S-9e.jar" => "sha256:$sum", "arclight-neoforge-26.1.2-1.1.0-S-9e.jar" => "sha256:$sum"]), $release('B', false, ["arclight-forge-1.21.1-1.0.1-8ec.jar" => "sha256:$sum", 'arclight-forge-1.20.1-1.0.6.jar' => ''])];
+$is('arclight', [['26.1.2', '1.1.0-S-9e', 'beta'], ['1.21.1', '1.0.1-8ec', 'stable']], array_map(fn (string $v, array $b): array => [$v, $b[0]['id'], $b[0]['channel']], array_map(strval(...), array_keys($a = Makers::arclight('forge', $arc))), array_values($a)));
+$is('arclight: another loader', ['26.1.2'], array_keys(Makers::arclight('neoforge', $arc)));
+$build = fn (int $n, string $file, string $result = 'SUCCESS'): array => ['number' => $n, 'timestamp' => 1766338213765, 'result' => $result, 'artifacts' => [['fileName' => $file, 'relativePath' => "build/$file"]], 'changeSets' => [['items' => [['msg' => "Fix it (#1)\n\nmore"]]]]];
+$p = Makers::pufferfish(['job' => 'Pufferfish-1.21', 'builds' => [$build(39, 'pufferfish-paperclip-1.21.10-R0.1-SNAPSHOT-mojmap.jar'), $build(38, 'pufferfish-paperclip-1.21.10-R0.1-SNAPSHOT-mojmap.jar', 'FAILURE'), $build(2, 'pufferfish-paperclip-1.21.3-R0.1-SNAPSHOT-mojmap.jar'), ['artifacts' => [['fileName' => 'pufferfish-paperclip-1.21-R1.jar', 'relativePath' => '../../x?y']]] + $build(1, 'x')]]);
+$is('pufferfish', [['1.21.10', '1.21.3'], ['39'], ['Fix it'], null], [array_keys($p), array_column($p['1.21.10'], 'id'), $p['1.21.10'][0]['changes'], $p['1.21.10'][0]['file']['hash']]);
+$is('leaves', [['2', 'beta'], ['1', 'stable']], array_map(fn (array $b): array => [$b['id'], $b['channel']], Makers::leaves('1.21', array_map(fn (int $n): array => ['build' => $n, 'time' => 'x', 'channel' => $n === 1 ? 'default' : 'experimental', 'changes' => [], 'downloads' => ['application' => ['name' => 'leaves-1.21.jar', 'sha256' => $sum]]], [1, 2]))));
+$is('sponge', [['a', 'beta'], ['b', 'stable']], array_map(fn (array $b): array => [$b['id'], $b['channel']], Makers::sponge(['a' => ['recommended' => false], 'b' => ['recommended' => true]])));
+$script = 'https://github.com/adoptium/temurin8-binaries/x https://github.com/adoptium/temurin23-binaries/y';
+$is('spigot Java', [false, false, true, false], [Makers::tooNew($script, 8), Makers::tooNew($script, 21), Makers::tooNew($script, 25), Makers::tooNew('java -jar BuildTools.jar', 25)]);
+$is('sponge file', 'ff', Makers::spongeFile(['assets' => [['classifier' => 'api', 'extension' => 'jar', 'downloadUrl' => 'x', 'sha1' => '00'], ['classifier' => 'universal', 'extension' => 'jar', 'downloadUrl' => 'y', 'sha1' => 'FF']]])['hash']);
+$is('spigot', ['26.4.1', '1.21.10', '1.21.9', '1.8'], Makers::spigot('<a href="1.8.json">1.8.json</a><a href="1.21.9.json"><a href="1.21.10.json"><a href="26.4.1.json"><a href="26.4.1.json"><a href="latest.json"><a href="1000.json">'));
+foreach (['https://example.com/a.jar' => true, 'https://sub.example.co.uk/x?y=1' => true, 'http://example.com/a.jar' => false, 'https://127.0.0.1/a' => false, 'https://[::1]/a' => false, 'https://localhost/a' => false, 'https://example.com:444/a' => false, 'https://me@example.com/a' => false, "https://example.com/a\nb" => false, 'https://2130706433/a' => false, 'https://exa_mple.com/a' => false, 'https://пример.рф/a' => false, 'file:///etc/passwd' => false] as $url => $want) { $is("own address $url", $want, Own::isAddress($url)); }
+$is('mods of a hybrid', ['maybe', 'maybe', 'lost', 'maybe'], [Software::addons('mods', Software::find('forge'), Software::find('mohist')), Software::addons('mods', Software::find('youer'), Software::find('neoforge')), Software::addons('mods', Software::find('fabric'), Software::find('youer')), Software::addons('mods', Software::find('arclightfabric'), Software::find('fabric'))]);
+$is('plugins between the two Minecrafts', 'lost', Software::addons('plugins', Software::find('paper'), Software::find('powernukkitx')));
+$is('PowerNukkitX is asked for first', false, in_array('powernukkitx', Software::usual(), true));
+$is('what the console said', ['Error: bad', 'Caused by: java.lang.X: no'], Since::said(["\e[31mError: bad\e[0m", '', 'hello', 'Caused by: java.lang.X: no', 'at a.b.C(D.java:1)']));
+$is('nothing said why', ['a', 'b'], Since::said(['a', 'b']));
+$is('it was up', [true, true, false], [Since::wasUp(['Done (2.426s)! For help']), Since::wasUp(['[Netty] Listening on /0.0.0.0:1']), Since::wasUp(['Starting'])]);
+$is('plans know every software', [], array_values(array_diff([...Software::ids(), 'own'], json_decode(file_get_contents(dirname(__DIR__).'/plans.json'), true)['limits']['software']['of'])));
 echo "$asked asked, $wrong wrong\n";
 exit($wrong > 0 ? 1 : 0);

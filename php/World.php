@@ -149,6 +149,17 @@ final class World
         return $bytes;
     }
 
+    /** The folders the land, its inhabitants and the players of a world lie in, in the old order and in the one since 26.1. @return list<string> */
+    public static function parts(string $name): array
+    {
+        $found = ["$name/playerdata", "$name/players/data", "$name/db"];
+        foreach (["$name", "$name/DIM-1", "$name/DIM1", "{$name}_nether/DIM-1", "{$name}_the_end/DIM1", "$name/dimensions/minecraft/overworld", "$name/dimensions/minecraft/the_nether", "$name/dimensions/minecraft/the_end"] as $land) {
+            array_push($found, "$land/region", "$land/entities", "$land/poi");
+        }
+
+        return $found;
+    }
+
     /**
      * carry: copied and arranged for the new software. keep: the new software rearranges it itself, so a copy stays. apart: the Nether
      * and the End do not come along. Null: nothing to do.

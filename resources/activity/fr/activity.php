@@ -10,4 +10,10 @@ return [
             'kept' => 'Monde conservé :name supprimé',
         ],
     ],
+    'admin' => [
+        'versions' => [
+            'own' => 'A enregistré le logiciel serveur :name',
+            'own-gone' => 'A supprimé le logiciel serveur :name',
+        ],
+    ],
 ];

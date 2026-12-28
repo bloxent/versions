@@ -116,11 +116,11 @@ $change->forceFill(['note' => 'stuck'])->save();
 $ask($admin, 'GET', '/');
 $fact('the page learns that not everything is back', 'stuck', $last['history'][0]['note']);
 
-$bad = ['no software' => ['software' => null], 'other software' => ['software' => 'sponge'], 'list' => ['software' => ['paper']], 'no version' => ['version' => ''], 'long version' => ['version' => str_repeat('9', 61)], 'egg word' => ['egg' => 'maybe']];
+$bad = ['no software' => ['software' => null], 'other software' => ['software' => 'nonesuch'], 'list' => ['software' => ['paper']], 'no version' => ['version' => ''], 'long version' => ['version' => str_repeat('9', 61)], 'egg word' => ['egg' => 'maybe']];
 foreach ($bad as $name => $x) { $see("plan, $name", '422', $ask($admin, 'POST', '/plan', $x + $wish)); $see("start, $name", '422', $ask($admin, 'POST', '/changes', $x + $wish)); }
 $see('start, backup word', '422', $ask($admin, 'POST', '/changes', ['backup' => 'perhaps'] + $wish));
 foreach (['version' => ['version' => '99.9'], 'path as version' => ['version' => '../../projects'], 'build' => ['build' => '999999'], 'path as build' => ['build' => '../1']] as $name => $x) { $see("not offered, $name", '404 {"stop":"gone"}', $ask($admin, 'POST', '/plan', $x + $wish)); }
-$see('software in the address', '404', $ask($admin, 'GET', '/software/sponge'));
+$see('software in the address', '404', $ask($admin, 'GET', '/software/nonesuch'));
 $see('version in the address', '404', $ask($admin, 'GET', '/software/paper/0.1'));
 $see('climbing address', '404', $ask($admin, 'GET', '/software/paper/..%2F..'));
 $see('nothing to cancel', '409 {"stop":"nothing"}', $ask($admin, 'POST', '/cancel'));

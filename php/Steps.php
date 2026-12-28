@@ -132,7 +132,7 @@ final class Steps
 
                 return $this->forward($change);
             }
-            $found = $this->sources->locate($file['url']);
+            $found = $this->sources->locate($file['url'], Software::isOwn($want['software']));
             throw_if($file['size'] !== null && $file['size'] !== $found['size'], RuntimeException::class, 'The file has another size than announced.');
             $this->remember($change, ['size' => $found['size'], 'algo' => $file['algo'], 'hash' => $file['hash'], 'got' => 0, 'moved' => time()]);
             try {
@@ -169,15 +169,18 @@ final class Steps
 
             return $this->forward($change);
         }
-        $found = $this->files->borrow($change->folder().'/new.jar', fn (string $path): array => Running::read($path) + ['hash' => hash_file($data['algo'], $path), 'config' => Listen::bundled($path)]);
-        if (! hash_equals($data['hash'], $found['hash'])) {
+        $found = $this->files->borrow($change->folder().'/new.jar', fn (string $path): array => Running::read($path) + ['hash' => hash_file($data['algo'] ?? 'sha256', $path), 'config' => Listen::bundled($path)]);
+        // Pufferfish publishes no sum: then only its size and what it says about itself can be looked at, and the summary has said so.
+        if (($data['hash'] ?? null) !== null && ! hash_equals($data['hash'], $found['hash'])) {
             throw new Refused('check');
         }
         // And it has to be what was asked for, whatever its hash is.
         $want = $change->to;
-        $same = $found['software'] === $want['software'] || ($found['software'] === 'paper' && in_array($want['software'], ['purpur', 'folia'], true));
+        $same = $found['software'] === $want['software'] || ($found['software'] === 'paper' && in_array($want['software'], ['purpur', 'folia', 'pufferfish', 'leaves'], true))
+            // These say nothing or something else about themselves. What counts is the sum: from their makers, or from the owner of the panel.
+            || (($data['hash'] ?? null) !== null && ($want['software'] === 'pocketmine' || Software::isOwn($want['software'])));
         // Waterfall is numbered by what it lets in, and snapshots of Mojang call themselves by other names.
-        $version = $found['version'] === null || in_array($want['software'], ['vanilla', 'waterfall'], true) || $found['version'] === $want['version'];
+        $version = $found['version'] === null || in_array($want['software'], ['vanilla', 'waterfall'], true) || Software::isOwn($want['software']) || $found['version'] === $want['version'];
         if (! $same || ! $version) {
             throw new Refused('check');
         }
@@ -505,6 +508,10 @@ final class Steps
             return self::WAIT * 2;
         }
         throw_if($this->server->status !== null, Refused::class, 'install');
+        // The node calls it a success whatever the script says at its end. What counts is that there is something to start.
+        $root = $this->files->in('/');
+        $jar = $this->eggs->jar($this->server->startup, $this->server->egg, $this->server);
+        throw_unless(($jar !== null && ($root[$jar]['size'] ?? 0) > 0) || isset($root[Running::ARGUMENTS]) || Running::loader($this->files) !== null, Refused::class, 'install');
 
         return $this->forward($change);
     }
@@ -527,15 +534,24 @@ final class Steps
             // The yes to Mojang's licence belongs to the person. The panel asks for it in the console.
             return $this->finish($change, 'eula');
         }
+        if ($software?->kind === 'nukkit' && ! $this->files->has('pnx.yml') && ! $this->files->has('nukkit.yml')) {
+            // On its first start it asks in the console for a language and for a yes to its licence. Both are for a person.
+            return $this->finish($change, 'wizard');
+        }
         if ($this->state() === 'offline') {
+            if (($change->data['guard'] ?? false) && ! isset($change->data['mark'])) {
+                $this->remember($change, ['mark' => Since::mark($this->server, $this->list(...)) + ['world' => $this->eve($change)]]);
+            }
+            $this->remember($change, ['crashes' => count($this->files->in('/crash-reports'))]);
             $this->power->send($this->server, 'start');
+            isset($change->data['mark']) && $this->remember($change, ['begun' => Since::begun()]);
         }
         $this->remember($change, ['starting' => time()]);
 
         return $this->forward($change);
     }
 
-    /** Whether it really comes up. If not, nothing is turned back by itself: the console says more than we know. */
+    /** Whether it really comes up. If not, it is taken back when that was asked for and nobody has touched anything since. */
     private function watch(Change $change): int
     {
         $state = $this->state();
@@ -543,14 +559,222 @@ final class Steps
         if ($state === 'running') {
             return $this->finish($change, null);
         }
-        if ($state === 'offline' && ($since > 45 || ($change->data['seen'] ?? false))) {
-            return $this->finish($change, 'crashed');
+        // Forge writes down why it gave up and may then hang for ever.
+        if ($state !== 'offline' && ! isset($change->data['fell']) && $since > 10 && count($this->files->in('/crash-reports')) > ($change->data['crashes'] ?? PHP_INT_MAX)) {
+            $this->remember($change, ['fell' => time()]);
+        }
+        $hangs = $state !== 'offline' && isset($change->data['fell']) && time() - $change->data['fell'] > 60;
+        if ($hangs || ($state === 'offline' && ($since > 45 || ($change->data['seen'] ?? false)))) {
+            return $this->fell($change);
         }
         if ($state !== 'offline') {
             $this->remember($change, ['seen' => true]);
         }
 
         return $since > self::START ? $this->finish($change, 'slow') : self::WAIT;
+    }
+
+    /** It did not get through its start. */
+    private function fell(Change $change): int
+    {
+        if (! isset($change->data['said'])) {
+            $lines = rescue(fn (): array => Daemon::server($this->server)->logs(100), [], false);
+            $this->remember($change, ['said' => Since::said($lines), 'up' => Since::wasUp($lines), 'down' => time()]);
+        }
+        if (! ($change->data['guard'] ?? false)) {
+            return $this->finish($change, 'crashed');
+        }
+        // Until the node has told what people did in the console and over SFTP nobody knows whether somebody has. Meanwhile it may be up again.
+        if (time() - $change->data['down'] < Since::TELLS) {
+            return self::WAIT;
+        }
+        $why = match (true) {
+            ! isset($change->data['mark'], $change->data['begun']) => 'person',
+            $change->data['up'] => 'up',
+            default => Since::touched($this->server, $this->list(...), $change->data['mark'], $change->data['begun']) ?? ($this->worldGrew($change) ? 'world' : null),
+        };
+        if ($why !== null) {
+            $this->remember($change, ['stays' => $why]);
+
+            return $this->finish($change, 'crashed');
+        }
+        // It runs on in a loop or hangs: it is ended by undo(), and then the old one is started, because it ran before.
+        $this->remember($change, ['halted' => true, 'unread' => ! isset($change->data['shifted'])]);
+
+        return $this->undo($change, 'failed', 'crashed');
+    }
+
+    /** @return array<string, array{size: int, changed: string}> */
+    private function list(string $folder): array
+    {
+        return $this->files->in("/$folder");
+    }
+
+    /**
+     * How the world lies there before the new software opens it. Its small description is copied, because every version writes its own number into
+     * it at once. Null: it does not matter, because the version of the game stays, or the world is a copy already.
+     *
+     * @return array{name: string|null, parts: array<string, string>}|null
+     */
+    private function eve(Change $change): ?array
+    {
+        $software = Software::find($change->to['software'] ?? null);
+        if (isset($change->data['shifted']) || $software?->kind === 'proxy' || ($change->from['version'] ?? null) === ($change->to['version'] ?? null)) {
+            return null;
+        }
+        $name = $software?->kind === 'bedrock' ? Bedrock::world($this->files) : World::name($this->files);
+        if ($name === null || ! $this->files->has("$name/level.dat")) {
+            return ['name' => $name !== null && $this->files->has($name) ? $name : null, 'parts' => []];
+        }
+        $this->files->folder('.versions');
+        $this->files->folder($change->folder());
+        $this->files->copy("$name/level.dat", $change->folder().'/level.dat');
+
+        return ['name' => $name, 'parts' => $this->grains($name)];
+    }
+
+    /** What a world consists of besides its description, in a few letters for each folder. @return array<string, string> */
+    private function grains(string $name): array
+    {
+        $found = [];
+        foreach (World::parts($name) as $folder) {
+            $all = array_map(fn (array $one): array => [$one['size'], $one['changed']], $this->files->in("/$folder"));
+            ksort($all);
+            $all === [] || $found[$folder] = hash('xxh3', (string) json_encode($all));
+        }
+
+        return $found;
+    }
+
+    /** Has the new version written into the land or the players? The old one may not be able to read that. */
+    private function worldGrew(Change $change): bool
+    {
+        $before = $change->data['mark']['world'] ?? null;
+        if ($before === null) {
+            return false;
+        }
+        if ($before['name'] === null) {
+            // There was none. One that is there now was made by the new version.
+            $name = World::name($this->files);
+
+            return $name !== null && $this->files->has("$name/level.dat");
+        }
+
+        return $before['parts'] !== $this->grains($before['name']);
+    }
+
+    /** The description of the world as it was before the new version opened it. */
+    private function levelBack(Change $change): void
+    {
+        $name = $change->data['mark']['world']['name'] ?? null;
+        if (($change->data['unread'] ?? false) && $name !== null && $this->files->has($change->folder().'/level.dat')) {
+            $this->files->copy($change->folder().'/level.dat', "$name/level.dat");
+        }
+    }
+
+    /** The plugins and mods that were made ready for the new version before anything began: Market puts them there, as a change of its own. */
+    private function along(Change $change): int
+    {
+        $along = $change->data['along'];
+        if (Shop::there() !== 'yes') {
+            throw new Refused('along');
+        }
+        if (! isset($along['id'])) {
+            $user = $change->user() ?? throw new Refused('rights');
+            $along['id'] = \Market\Ahead::begin($this->server, $user, $along['ready'], "versions:$change->id");
+            unset($along['ready']);
+            $this->remember($change, ['along' => $along]);
+
+            return self::WAIT;
+        }
+        $now = \Market\Ahead::follow($this->server, $along['id']);
+        if ($now['status'] === 'running') {
+            $change->percent = max($change->percent, 76 + (int) ($now['percent'] * 0.12));
+
+            return self::WAIT;
+        }
+        if ($now['status'] !== 'done') {
+            $this->remember($change, ['said' => array_filter([$now['why']])]);
+            throw new Refused('along');
+        }
+
+        return $this->forward($change);
+    }
+
+    /** True when Market has put the plugins and mods back, or cannot any more. */
+    private function alongUndone(Change $change, int $id): bool
+    {
+        if (Shop::there() !== 'yes' || ($change->data['along_left'] ?? false)) {
+            return true;
+        }
+        $asked = isset($change->data['along_asked']);
+        if (! $asked) {
+            $went = rescue(fn (): bool => \Market\Ahead::undo($this->server, $id), false);
+            $this->remember($change, $went ? ['along_asked' => time()] : ['along_left' => true]);
+
+            return ! $went;
+        }
+        $now = \Market\Ahead::follow($this->server, $id);
+        if ($now['status'] === 'running' && time() - $change->data['along_asked'] < 900) {
+            return false;
+        }
+        $now['status'] === 'undone' || $this->remember($change, ['along_left' => true]);
+
+        return true;
+    }
+
+    /** Going back takes along what came along. */
+    private function alongback(Change $change): int
+    {
+        return $this->alongUndone($change, $change->data['along_of']) ? $this->forward($change) : self::WAIT;
+    }
+
+    /** What the person wanted out of the way goes into one folder, with nothing deleted. */
+    private function aside(Change $change): int
+    {
+        throw_if($this->state() !== 'offline', Refused::class, 'started');
+        $to = "files_before_{$change->id}";
+        if (! isset($change->data['away'])) {
+            $all = Aside::list($this->files, $change->data['clean'], $change->from['jar'] ?? null);
+            $this->remember($change, ['away' => $all]);
+
+            return self::NEXT;
+        }
+        if ($change->data['away'] !== []) {
+            $this->files->has($to) || $this->files->folder($to);
+            $there = $this->files->in("/$to");
+            $moves = array_map(fn (string $name): array => ['from' => $name, 'to' => "$to/$name"], array_values(array_filter($change->data['away'], fn (string $name): bool => ! isset($there[$name]) && $this->files->has($name))));
+            $moves === [] || $this->files->moveAll($moves);
+        }
+
+        return $this->forward($change);
+    }
+
+    /** The same files back to where they were. What has grown in their place since then is kept beside them. */
+    private function asideUndone(string $id, array $away, int $by): void
+    {
+        $from = "files_before_$id";
+        if ($away === [] || ! $this->files->has($from)) {
+            return;
+        }
+        $there = array_filter($away, fn (string $name): bool => isset($this->files->in("/$from")[$name]));
+        $root = $this->files->in('/');
+        $grown = array_values(array_filter($there, fn (string $name): bool => isset($root[$name])));
+        if ($grown !== []) {
+            $after = "files_after_$by";
+            $this->files->has($after) || $this->files->folder($after);
+            $this->files->moveAll(array_map(fn (string $name): array => ['from' => $name, 'to' => "$after/$name"], $grown));
+        }
+        $there === [] || $this->files->moveAll(array_map(fn (string $name): array => ['from' => "$from/$name", 'to' => $name], array_values($there)));
+        $this->files->in("/$from") === [] && $this->files->remove($from);
+    }
+
+    private function asideback(Change $change): int
+    {
+        throw_if($this->state() !== 'offline', Refused::class, 'started');
+        $this->asideUndone((string) $change->data['of'], $change->data['away_of'], $change->id);
+
+        return $this->forward($change);
     }
 
     private function forward(Change $change): int
@@ -562,7 +786,7 @@ final class Steps
             return $this->finish($change, null);
         }
         $change->step = $next;
-        $change->percent = max($change->percent, ['check' => 42, 'unpack' => 45, 'stop' => 48, 'backup' => 55, 'swap' => 70, 'install' => 75, 'start' => 90, 'watch' => 94][$next] ?? 0);
+        $change->percent = max($change->percent, ['check' => 42, 'unpack' => 45, 'stop' => 48, 'backup' => 55, 'aside' => 66, 'swap' => 70, 'install' => 75, 'along' => 76, 'asideback' => 80, 'alongback' => 82, 'start' => 90, 'watch' => 94][$next] ?? 0);
 
         return self::NEXT;
     }
@@ -584,6 +808,7 @@ final class Steps
             }
         });
         Change::query()->where('server_id', $change->server_id)->whereKeyNot($change->id)->update(['kept' => false]);
+        Newer::keep($change->server_id, false);
 
         return self::NEXT;
     }
@@ -604,7 +829,7 @@ final class Steps
     private function undo(Change $change, string $status, string $note): int
     {
         isset($change->data['undo']) || $this->giveUp($change, $status, $note);
-        $moved = ($change->data['swapping'] ?? false) || isset($change->data['shifted']);
+        $moved = ($change->data['swapping'] ?? false) || isset($change->data['shifted']) || isset($change->data['away']);
         try {
             if (! ($change->data['restored'] ?? false)) {
                 // Never under a running server: it would write on into a world that is not there any more.
@@ -617,10 +842,17 @@ final class Steps
 
                     return $this->ended($change, $status, 'stuck');
                 }
+                if (isset($change->data['along']['id']) && ! $this->alongUndone($change, $change->data['along']['id'])) {
+                    $change->save();
+
+                    return self::WAIT;
+                }
                 if ($change->data['swapping'] ?? false) {
                     $this->restore($change);
                 }
                 $this->worldBack($change);
+                $this->asideUndone((string) $change->id, $change->data['away'] ?? [], $change->id);
+                $this->levelBack($change);
                 $this->remember($change, ['restored' => true]);
                 $change->save();
             }

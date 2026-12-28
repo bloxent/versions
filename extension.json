@@ -1,20 +1,54 @@
 {
   "id": "versions",
   "name": "Versions",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "author": "Zrzur",
   "license": "PolyForm-Perimeter-1.0.0",
   "icon": "art/icon.png",
   "description": "Change the software and the version of a Minecraft server in a few clicks, and go back if it goes wrong.",
   "provider": "Versions\\VersionsProvider",
-  "autoload": { "Versions\\": "php/" },
-  "requires": { "panel": "^2.0", "php": "^8.3", "sdk": "^2.0" },
+  "autoload": {
+    "Versions\\": "php/"
+  },
+  "requires": {
+    "panel": "^2.0",
+    "php": "^8.3",
+    "sdk": "^2.0"
+  },
   "ui": {
     "entry": "dist/client.js",
     "mode": "native",
     "prefix": "versions",
     "screens": [
-      { "id": "main", "area": "server", "path": "versions", "permission": ["ext.versions.view"], "nav": { "label": "Versions", "icon": "git-compare-arrows", "order": 45 }, "when": { "runtime": true } }
+      {
+        "id": "main",
+        "area": "server",
+        "path": "versions",
+        "permission": [
+          "ext.versions.view"
+        ],
+        "nav": {
+          "label": "Versions",
+          "icon": "git-compare-arrows",
+          "order": 45
+        },
+        "when": {
+          "runtime": true
+        }
+      },
+      {
+        "id": "own",
+        "area": "admin",
+        "path": "versions",
+        "nav": {
+          "label": "Versions",
+          "icon": "git-compare-arrows",
+          "order": 46
+        },
+        "when": {
+          "runtime": true
+        }
+      }
     ]
   }
 }

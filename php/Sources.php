@@ -17,7 +17,7 @@ use Throwable;
 final class Sources
 {
     /** The only places a jar may come from, also after being sent on. */
-    private const array HOSTS = ['fill-data.papermc.io', 'api.purpurmc.org', 'meta.fabricmc.net', 'piston-data.mojang.com', 'launcher.mojang.com', 'api.mohistmc.com', 'mohistmc.com', 'www.minecraft.net'];
+    private const array HOSTS = ['fill-data.papermc.io', 'api.purpurmc.org', 'meta.fabricmc.net', 'piston-data.mojang.com', 'launcher.mojang.com', 'api.mohistmc.com', 'mohistmc.com', 'www.minecraft.net', ...Makers::HOSTS];
 
     private const string FILL = 'https://fill.papermc.io/v3/projects/';
 
@@ -42,7 +42,12 @@ final class Sources
 
     private const int BUILDS = 60;
 
-    public function __construct(private readonly Shelf $shelf) {}
+    private readonly Makers $makers;
+
+    public function __construct(private readonly Shelf $shelf)
+    {
+        $this->makers = new Makers($shelf);
+    }
 
     public function oldSince(): ?string
     {
@@ -52,6 +57,10 @@ final class Sources
     /** @return list<array{id: string, stable: bool, java: int|null}> newest first */
     public function versions(string $software): array
     {
+        if (Software::isOwn($software)) {
+            return Own::versions($software);
+        }
+
         return $this->shelf->get("$software.versions", fn (): array => match ($software) {
             'paper', 'folia', 'velocity', 'waterfall' => $this->fillVersions($software),
             'purpur' => self::plain(array_reverse(Outside::json(self::PURPUR)['versions'])),
@@ -62,6 +71,7 @@ final class Sources
             'neoforge' => self::plain(array_keys($this->neoforge())),
             'mohist' => $this->mohistVersions(),
             'bedrock' => self::bedrockVersions(Outside::json(self::BEDROCK)),
+            default => $this->makers->versions($software),
         });
     }
 
@@ -88,12 +98,18 @@ final class Sources
 
             return $stable[array_key_first($last)] ?? null;
         }
-        if (in_array($software, ['paper', 'folia', 'velocity', 'neoforge', 'forge'], true)) {
+        if (in_array($software, ['paper', 'folia', 'velocity', 'neoforge', 'forge', 'leaves', 'arclight', 'arclightforge', 'arclightfabric'], true)) {
             foreach (array_slice($stable, 0, 4) as $version) {
                 if (in_array('stable', array_column($this->builds($software, $version), 'channel'), true)) {
                     return $version;
                 }
             }
+        }
+        if ($software === 'sponge') {
+            // Its newest versions are being worked on for a long time. It names the one it recommends itself.
+            $best = $this->shelf->get('sponge.recommended', fn (): string => $this->makers->recommended());
+
+            return in_array($best, $stable, true) ? $best : ($stable[0] ?? null);
         }
         if ($software === 'purpur') {
             $current = $this->shelf->get('purpur.current', fn (): string => (string) Outside::json(self::PURPUR)['metadata']['current']);
@@ -125,6 +141,7 @@ final class Sources
             // One jar for each version, and an installer that picks for itself.
             'bedrock' => [['id' => $version, 'at' => $this->bedrock($version)['at'], 'channel' => $this->bedrock($version)['channel'], 'changes' => []]],
             'vanilla', 'quilt' => [['id' => $version, 'at' => null, 'channel' => 'stable', 'changes' => []]],
+            default => array_map(fn (array $b): array => array_diff_key($b, ['file' => 0]), Software::isOwn($software) ? Own::builds($software, $version) : $this->makers->builds($software, $version)),
         };
     }
 
@@ -198,11 +215,19 @@ final class Sources
                 'url' => self::FABRIC.'loader/'.rawurlencode($version).'/'.rawurlencode($id).'/'.rawurlencode($this->fabricInstaller()).'/server/jar',
                 'size' => null, 'algo' => null, 'hash' => null,
             ],
-            default => throw new RuntimeException("$software has no jar of its own."),
+            'forge', 'neoforge', 'quilt', 'spigot' => throw new RuntimeException("$software has no jar of its own."),
+            default => Software::isOwn($software) ? Own::file($software, $version) : $this->makers->file($software, $version, $id),
         };
-        self::allowed($file['url']);
+        // An address the owner has typed is looked at when it is asked: Outside lets nothing lead into a private network.
+        Software::isOwn($software) || self::allowed($file['url']);
 
         return $file + ['name' => $software === 'bedrock' ? Release::ARCHIVE : "$software-$version-$id.jar", 'push' => in_array($software, ['fabric', 'bedrock'], true)];
+    }
+
+    /** @return array{string, string}|null version and build of a file that does not say itself what it is */
+    public function bySum(string $software, string $sum): ?array
+    {
+        return $this->makers->bySum($software, $sum);
     }
 
     /** The oldest Java this version starts on. */
@@ -240,10 +265,10 @@ final class Sources
      *
      * @return array{url: string, size: int}
      */
-    public function locate(string $url): array
+    public function locate(string $url, bool $own = false): array
     {
         for ($hop = 0; $hop < 4; $hop++) {
-            self::allowed($url);
+            $own ? Own::allowed($url) : self::allowed($url);
             $answer = Outside::to($url)->head($url);
             if ($answer->redirect()) {
                 $url = $answer->header('Location');
@@ -275,9 +300,9 @@ final class Sources
         return $body;
     }
 
-    public function size(string $url): int
+    public function size(string $url, bool $own = false): int
     {
-        return $this->shelf->get('size.'.hash('sha256', $url), fn (): int => $this->locate($url)['size'], 30 * 86400);
+        return $this->shelf->get('size.'.hash('sha256', $url), fn (): int => $this->locate($url, $own)['size'], 30 * 86400);
     }
 
     private static function allowed(string $url): void

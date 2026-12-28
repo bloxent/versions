@@ -47,12 +47,15 @@ final class Plan
         }
         $target = $egg ?? $server->egg;
 
-        $java = $software->kind === 'bedrock' ? null : $this->java($server, $target, $egg !== null, $software->id, $version);
+        $java = in_array($software->kind, ['bedrock', 'pocketmine'], true) ? null : $this->java($server, $target, $egg !== null, $software->id, $version);
         if ($java !== null && $java['state'] === 'missing') {
             $stops[] = 'java';
         }
         if ($software->way === 'egg' && $server->skip_scripts) {
             $stops[] = 'scripts';
+        }
+        if ($software->id === 'spigot' && $java !== null && Makers::tooNew((string) $target->copy_script_install, $java['needs'])) {
+            $stops[] = 'builder';
         }
 
         // Installers fetch more than one file; nobody tells how much before.
@@ -119,6 +122,11 @@ final class Plan
             'to' => ['software' => $software->id, 'name' => $software->name, 'version' => $version, 'build' => $build],
             'channel' => $facts['channel'],
             'java' => $java,
+            'images' => $java === null ? [] : $this->images($target, $egg === null ? $server->image : ($java['image'] ?? $target->docker_images[array_key_first((array) $target->docker_images)] ?? '')),
+            'clean' => $software->kind !== 'bedrock',
+            'other' => self::other(Software::find($now['software']), $software),
+            // Its makers publish no sum of it, so nobody can tell whether it arrived as they made it.
+            'unsigned' => $software->way === 'jar' && ! in_array($software->id, ['fabric'], true) && $this->sources->file($software->id, $version, $build)['hash'] === null,
             // Mojang lets people download it only with a yes to its licence, and nobody else can give that.
             'agree' => $software->way === 'zip',
             'egg' => $offered === null ? null : ['id' => $offered->id, 'name' => $offered->name, 'needed' => ! $fits, 'move' => $egg !== null],
@@ -197,6 +205,9 @@ final class Plan
             'extras' => $extras,
             'to' => array_intersect_key($last->from, array_flip(['software', 'name', 'version', 'build'])),
             'saved' => $last->data['backup_name'] ?? null,
+            // Whether the plugins and mods that came along go back with it, or somebody has changed them since.
+            'along' => ! isset($last->data['along']['id']) ? null : (Shop::there() === 'yes' && \Market\Ahead::undoable($server, $last->data['along']['id']) ? 'back' : 'late'),
+            'away' => count($last->data['away'] ?? []),
         ];
     }
 
@@ -259,7 +270,8 @@ final class Plan
      */
     private function worlds(array $now, ?Software $to, ?string $version, ?string $held): string
     {
-        if ($to?->kind === 'proxy' || $now['state'] === 'none' || Software::find($now['software'])?->kind === 'proxy') {
+        // Servers for Bedrock keep their worlds in a folder of their own: the one that is here stays closed and as it is.
+        if ($to?->kind === 'proxy' || self::other(Software::find($now['software']), $to) || $now['state'] === 'none' || Software::find($now['software'])?->kind === 'proxy') {
             return 'fine';
         }
         $from = $held ?? $now['version'];
@@ -268,6 +280,12 @@ final class Plan
         return match (true) {
             $order === null => 'unknown', $order < 0 => 'older', $order > 0 => 'newer', default => 'fine'
         };
+    }
+
+    /** A server for the other Minecraft: nothing of the one before can be used with it. */
+    public static function other(?Software $from, ?Software $to): bool
+    {
+        return $from !== null && $to !== null && $from->kind !== $to->kind && $from->kind !== 'proxy' && $to->kind !== 'proxy';
     }
 
     /** @return list<array{folder: string, count: int, keep: string}> */
@@ -325,6 +343,17 @@ final class Plan
         return ['state' => $has < $needs ? 'missing' : 'new'] + $facts;
     }
 
+    /** Every image of the egg, with the Java in it as far as its name tells. @return list<array{image: string, label: string, java: int|null, now: bool}> */
+    private function images(Egg $egg, string $now): array
+    {
+        $found = [];
+        foreach ((array) $egg->docker_images as $label => $image) {
+            $found[] = ['image' => (string) $image, 'label' => (string) $label, 'java' => Minecraft::javaOf((string) $image, (string) $label), 'now' => $image === $now];
+        }
+
+        return $found;
+    }
+
     /** @return array{possible: bool, why: 'right'|'off'|'full'|'soon'|null} */
     private function backup(Server $server, User $user): array
     {
@@ -344,7 +373,7 @@ final class Plan
     {
         $file = $this->sources->file($software, $version, $build);
 
-        return $file['size'] ?? ($file['push'] ? null : $this->sources->size($file['url']));
+        return $file['size'] ?? ($file['push'] ? null : $this->sources->size($file['url'], Software::isOwn($software)));
     }
 
     /** @return array{running: bool, disk: int} */

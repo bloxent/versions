@@ -10,4 +10,10 @@ return [
             'kept' => 'Deleted the kept world :name',
         ],
     ],
+    'admin' => [
+        'versions' => [
+            'own' => 'Saved the server software :name',
+            'own-gone' => 'Deleted the server software :name',
+        ],
+    ],
 ];

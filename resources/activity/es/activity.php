@@ -10,4 +10,10 @@ return [
             'kept' => 'Se borró el mundo guardado :name',
         ],
     ],
+    'admin' => [
+        'versions' => [
+            'own' => 'Guardó el software de servidor :name',
+            'own-gone' => 'Eliminó el software de servidor :name',
+        ],
+    ],
 ];

@@ -89,7 +89,9 @@ final class Change extends Model
             'note' => $this->note, 'from' => $about($this->from), 'to' => $about($this->to), 'by' => $this->user_name, 'first' => ($this->from['state'] ?? null) === 'none',
             'at' => $this->created_at?->toAtomString(), 'finished' => $this->finished_at?->toAtomString(),
             'world' => $this->keptWorld(), 'whole' => $this->note === 'stuck' ? $this->asideWorld() : null, 'played' => $this->status === 'running' ? null : $this->data['aside'] ?? null,
-            'backup' => isset($this->data['backup']), 'cancel' => $this->status === 'running' && $this->cancellable(), 'cancelling' => $this->cancel,
+            'said' => $this->data['said'] ?? [], 'stays' => $this->data['stays'] ?? null, 'waits' => $this->status === 'running' && isset($this->data['down']) && ! isset($this->data['undo']),
+            'along' => ($along = $this->data['along'] ?? null) === null ? null : ['names' => $along['names'], 'off' => $along['off'], 'left' => $along['left']], 'along_left' => $this->data['along_left'] ?? false,
+            'away' => ($this->data['away'] ?? []) !== [] && $this->status === 'done' ? "files_before_$this->id" : null, 'backup' => isset($this->data['backup']), 'cancel' => $this->status === 'running' && $this->cancellable(), 'cancelling' => $this->cancel,
         ];
     }
 
