@@ -2,10 +2,11 @@ import './styles.css';
 import { definePterodactylExtension, useCurrentUser } from '@pterodactyl/sdk';
 import { EggSoftware } from './EggSoftware';
 import { useOpen, useSaid } from './plans';
+import { named } from './named';
 
 export default definePterodactylExtension({
     setup({ screens, forms }) {
-        screens.register('main', () => import('./Page'), {
+        screens.register('main', named(() => import('./Page')), {
             // Only where Java or the Bedrock server is started. Other games do not see the entry.
             // And only where Plans leaves it open. The hook first: it is not to be skipped.
             visible: function useHere({ server }) {
@@ -18,7 +19,7 @@ export default definePterodactylExtension({
             },
         });
         // The panel answers it to administrators only, so nobody else is offered the page.
-        screens.register('own', () => import('./Own'), { visible: () => useCurrentUser().rootAdmin });
+        screens.register('own', named(() => import('./Own')), { visible: () => useCurrentUser().rootAdmin });
         forms.extend('admin.egg', EggSoftware);
     },
 });

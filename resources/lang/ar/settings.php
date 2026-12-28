@@ -1,6 +1,6 @@
 <?php
 
-// The settings on the page Byteprint: ext-versions::settings.<key>.label and .help.
+// The settings on the page Bloxent: ext-versions::settings.<key>.label and .help.
 return [
     'software' => [
         'label' => 'البرامج',

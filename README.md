@@ -2,7 +2,7 @@
 
 Change the software and the version of a Minecraft server in a few clicks, and go back if it goes wrong.
 
-Made by [Zrzur](https://zrzur.com), part of [Byteprint](https://github.com/byteprinthq): extensions and a new look for Pterodactyl v2.
+Made by [Zrzur](https://zrzur.com), part of [Bloxent](https://github.com/bloxent): extensions and a new look for Pterodactyl v2.
 
 ![The Versions page: what the server runs now and the software it can change to](art/page.webp)
 
@@ -15,7 +15,7 @@ A page "Versions" on every Minecraft server, whether it starts Java or the Bedro
   NeoForge, Forge, Sponge, the hybrids Mohist, Youer and Arclight, the proxies Velocity, Waterfall and BungeeCord, and for Bedrock Mojang's own server, PocketMine
   and PowerNukkitX. Versions with the newest finished one first, unfinished versions and builds only when you ask, then the build and what is new in it.
 - **Which plugins and mods fit the new version**, by name, before you change: these fit, these have a newer file that fits, these have none, these nobody knows. One
-  switch brings the fitting ones along, another switches off those that have none. This needs the extension [Market](https://github.com/byteprinthq/market) from 1.3.0;
+  switch brings the fitting ones along, another switches off those that have none. This needs the extension [Market](https://github.com/bloxent/market) from 1.3.0;
   without it you see how many there are.
 - **Takes itself back when the server does not start.** With this switch on, the old files, the image and the plugins return by themselves and the page shows what the
   console said. It never does so when a person has done something on the server in the meantime, when a file or a setting is another one than before, or when the world
@@ -161,25 +161,25 @@ On the page of each egg the owner can give it its own software list and name egg
 
 You need Pterodactyl v2.
 
-**In the panel.** Download the `.pteroext` file of the [newest release](https://github.com/byteprinthq/versions/releases/latest). In the admin area open **Extensions**, press **Install**,
+**In the panel.** Download the `.pteroext` file of the [newest release](https://github.com/bloxent/versions/releases/latest). In the admin area open **Extensions**, press **Install**,
 choose the file and tick **Enable after install**. For an update do the same with the newer file; the panel asks before it replaces the old one.
 
-**With one press.** Our free page [Byteprint](https://github.com/byteprinthq/byteprint#install) in the admin area lists all our extensions, installs and updates them, and goes back when
+**With one press.** Our page [Bloxent](https://github.com/bloxent/bloxent#install) in the admin area lists all our extensions, installs and updates them, and goes back when
 you do not like a version. You bring it into the panel once.
 
-**With one line.** [byp](https://github.com/byteprinthq/byteprint) is our free tool for the machine the panel runs on. It installs, updates and takes back:
+**With one line.** [blx](https://github.com/bloxent/bloxent) is our tool for the machine the panel runs on. It installs, updates and takes back:
 
-    byp install https://github.com/byteprinthq/versions
+    blx install https://github.com/bloxent/versions
 
 The queue worker and the scheduler of the panel have to run, as the panel itself needs them.
 
 ## With Plans
 
-With the extension [Plans](https://github.com/byteprinthq/plans) the owner of the panel decides per game and egg where this page is open, which software may be chosen, and whether snapshots, betas and other unfinished builds are offered. Somebody who has saved a list of software there before 1.3.0 ticks the new ones once; your own software is one entry of that list. This comes on top of the settings below and of the list on the egg: both have to allow it. What runs stays, and the way back is never refused. `tests/plans.php` tries this with a stand-in.
+With the extension [Plans](https://github.com/bloxent/plans) the owner of the panel decides per game and egg where this page is open, which software may be chosen, and whether snapshots, betas and other unfinished builds are offered. Somebody who has saved a list of software there before 1.3.0 ticks the new ones once; your own software is one entry of that list. This comes on top of the settings below and of the list on the egg: both have to allow it. What runs stays, and the way back is never refused. `tests/plans.php` tries this with a stand-in.
 
 ## With other extensions
 
-[Market](https://github.com/byteprinthq/market) uses Versions when a modpack needs other software than the server has. Your own extension can do the same: [docs/for-extensions.md](docs/for-extensions.md).
+[Market](https://github.com/bloxent/market) uses Versions when a modpack needs other software than the server has. Your own extension can do the same: [docs/for-extensions.md](docs/for-extensions.md).
 
 ## Settings
 
@@ -215,7 +215,7 @@ the startup when variables or the egg change; reinstall for Spigot, Quilt, NeoFo
 
 ## What leaves your panel
 
-The panel asks these for their lists. They see the address of your panel and `Byteprint-Versions/1.0`, nothing about servers or people:
+The panel asks these for their lists. They see the address of your panel and `Bloxent-Versions/1.0`, nothing about servers or people:
 
 `fill.papermc.io`, `api.purpurmc.org`, `meta.fabricmc.net`, `meta.quiltmc.org`, `piston-meta.mojang.com`, `files.minecraftforge.net`,
 `maven.neoforged.net`, `api.mohistmc.com`, `maven.fabricmc.net`, `net-secondary.web.minecraft-services.net` (the address behind Mojang's own download page), `www.minecraft.net`, `ci.pufferfish.host`,
@@ -261,28 +261,28 @@ Fabric is fetched by the panel from `meta.fabricmc.net`, and the Bedrock server 
   `.versions/<number>/old`, and going back brings them. In `config/default/permissions.json` modules you have added are carried over; your other files in `config/default` stay.
 - **Bedrock: add-ons with test functions** (Beta APIs) are made for one release. After a change the console may say that a module is missing; then the add-on needs a newer version too.
 - **Bedrock previews** are found by the same page. A reinstall by the egg would not find them, so the egg is not told that number.
-- Geyser, for Bedrock players on a Java server, is set up by [Market](https://github.com/byteprinthq/market).
+- Geyser, for Bedrock players on a Java server, is set up by [Market](https://github.com/bloxent/market).
 - Old files are in the folder `.versions` of the server and count towards its disk space. One way back is kept, not more.
 - If you have switched off remote downloads on a node (`api.disable_remote_download`), only Fabric and Bedrock can be fetched there.
-- The panel's own activity page shows its sentences only in English. For any other language it needs the extension [Languages](https://github.com/byteprinthq/languages); the pages of this extension do not.
+- The panel's own activity page shows its sentences only in English. For any other language it needs the extension [Languages](https://github.com/bloxent/languages); the pages of this extension do not.
 
 ## Remove it
 
     docker compose exec panel php artisan versions:forget
-    byp remove versions
+    blx remove versions
 
 The first line deletes the old files on the servers and the history. While old files are kept, the removal is refused and names that command. Otherwise the
 table goes with the extension. Servers go on with what they run.
 
 ## Build it yourself
 
-    byp dev
+    blx dev
 
 `tests/units.php`, `tests/sources.php` and `tests/ask.php` run inside a panel; the first lines say how.
 
 ## Made by Zrzur
 
-This is part of [Byteprint](https://github.com/byteprinthq), a volunteer project by [Zrzur](https://zrzur.com), the open-source group chat for friends and communities.
+This is part of [Bloxent](https://github.com/bloxent), a volunteer project by [Zrzur](https://zrzur.com), the open-source group chat for friends and communities.
 Questions and wishes: the issues here, or the [Zrzur server](https://zrzur.cc/zrzur).
 
 ## Licence
@@ -296,3 +296,5 @@ Questions and wishes: the issues here, or the [Zrzur server](https://zrzur.cc/zr
 - Parts that came from others keep their own licence. They are named in the file.
 
 The source is open to read; it is not "open source" in the sense of the Open Source Initiative, because of the third point.
+
+The line "Bloxent by Zrzur" has to stay visible. Where it is removed or hidden, the extensions of Bloxent stop until it is back. The panel, its servers and its files are not touched, and nothing is sent to us. Other changes to the code are allowed as the license says.

@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, PageHeading, PanelLink, ServerContentBlock, Spinner, cn, useCurrentServerRequired } from '@pterodactyl/sdk';
-import Credit from './Credit';
 import { api, type Change, type PageData, type Wish } from './api';
 import { Choose } from './Choose';
 import { History } from './History';
@@ -137,7 +136,6 @@ export default function Page() {
                     }}
                 />
             )}
-            <Credit />
         </ServerContentBlock>
     );
 }
